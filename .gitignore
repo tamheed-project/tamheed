@@ -1,0 +1,16 @@
+node_modules/
+dist/
+.env
+.env.*
+!.env.example
+*.local
+supabase/.temp/
+supabase/.branches/
+supabase/functions/.env
+scripts/stt-eval/audio/
+scripts/stt-eval/results*.json
+scripts/prompt-lab/out/
+*.age
+*.dump
+.DS_Store
+coverage/

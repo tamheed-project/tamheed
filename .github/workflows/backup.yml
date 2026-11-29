@@ -1,0 +1,39 @@
+name: Daily encrypted backup
+
+# معطّل حتى المرحلة 7. للتفعيل: أضف الأسرار التالية في إعدادات المستودع ثم احذف شرط `if: false`.
+#   SUPABASE_DB_URL      رابط الاتصال (Session pooler) من لوحة Supabase
+#   AGE_RECIPIENT        المفتاح العام لـ age (المفتاح الخاص يبقى خارج GitHub عند الطبيب)
+#   R2_ACCOUNT_ID, R2_ACCESS_KEY_ID, R2_SECRET_ACCESS_KEY, R2_BUCKET
+
+on:
+  schedule:
+    - cron: "17 1 * * *" # 01:17 UTC يوميًا
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  backup:
+    if: false
+    runs-on: ubuntu-latest
+    steps:
+      - name: Install tools
+        run: |
+          sudo apt-get update -y
+          sudo apt-get install -y postgresql-client age
+      - name: Dump, encrypt, upload
+        env:
+          SUPABASE_DB_URL: ${{ secrets.SUPABASE_DB_URL }}
+          AGE_RECIPIENT: ${{ secrets.AGE_RECIPIENT }}
+          AWS_ACCESS_KEY_ID: ${{ secrets.R2_ACCESS_KEY_ID }}
+          AWS_SECRET_ACCESS_KEY: ${{ secrets.R2_SECRET_ACCESS_KEY }}
+          AWS_DEFAULT_REGION: auto
+        run: |
+          set -euo pipefail
+          name="tamheed-$(date -u +%Y%m%d-%H%M).dump.age"
+          pg_dump "$SUPABASE_DB_URL" --format=custom --no-owner --schema=public --schema=auth \
+            | age -r "$AGE_RECIPIENT" > "$name"
+          aws s3 cp "$name" "s3://${{ secrets.R2_BUCKET }}/$name" \
+            --endpoint-url "https://${{ secrets.R2_ACCOUNT_ID }}.r2.cloudflarestorage.com"
+          rm -f "$name"
