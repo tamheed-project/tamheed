@@ -20,3 +20,6 @@ coverage/
 
 # إعداد تشغيل محلي (فيه مفاتيح المكدس المحلي)
 .claude/launch.json
+
+# نصوص التسجيلات المرجعية (صوت المالك)
+scripts/stt-eval/references.json
