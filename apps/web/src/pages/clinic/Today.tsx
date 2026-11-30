@@ -106,13 +106,18 @@ function NewAppointment({ clinicName, onClose }: { clinicName: string; onClose: 
   const [time, setTime] = useState("");
   const [link, setLink] = useState<string>();
   const [error, setError] = useState<string>();
+  const [saving, setSaving] = useState(false);
 
   async function create(e: FormEvent) {
     e.preventDefault();
+    if (saving) return; // يمنع إنشاء موعدين بضغطتين سريعتين
+    setSaving(true);
+    setError(undefined);
     const { data, error } = await supabase.rpc("create_appointment", {
       p_patient_name: name, p_birth_year: Number(year), p_scheduled_at: new Date(time).toISOString(),
       p_patient_phone: phone || null, p_sex: sex || null,
     });
+    setSaving(false);
     if (error || !data?.[0]) { setError("تعذّر إنشاء الموعد"); return; }
     setLink(`${location.origin}/i/${data[0].token}`);
   }
@@ -137,7 +142,7 @@ function NewAppointment({ clinicName, onClose }: { clinicName: string; onClose: 
             </select>
           </label>
           <Field label={c.time} type="datetime-local" value={time} onChange={(e) => setTime(e.target.value)} required />
-          <div className="flex items-end"><Button type="submit" className="w-full"><LinkIcon size={18} strokeWidth={1.8} /> {c.create}</Button></div>
+          <div className="flex items-end"><Button type="submit" className="w-full" disabled={saving}><LinkIcon size={18} strokeWidth={1.8} /> {c.create}</Button></div>
           <ErrorText>{error}</ErrorText>
         </form>
       ) : (
