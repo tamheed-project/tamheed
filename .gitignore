@@ -14,3 +14,9 @@ scripts/prompt-lab/out/
 *.dump
 .DS_Store
 coverage/
+
+# ناتج بناء TypeScript
+*.tsbuildinfo
+
+# إعداد تشغيل محلي (فيه مفاتيح المكدس المحلي)
+.claude/launch.json

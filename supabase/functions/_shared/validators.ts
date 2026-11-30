@@ -11,7 +11,7 @@ export const MAX_QUESTION_WORDS = 30;
 export const MAX_QUESTION_CHARS = 200;
 
 export type Rejection =
-  | { ok: false; reason: "empty" | "too_long" | "banned_phrase" | "repeat"; detail?: string }
+  | { ok: false; reason: "empty" | "too_long" | "banned_phrase" | "repeat" | "repeat_field"; detail?: string }
   | { ok: true };
 
 export function findBannedPhrase(text: string): string | null {
@@ -44,6 +44,52 @@ export function validateQuestion(text: string, previous: string[]): Rejection {
   if (banned) return { ok: false, reason: "banned_phrase", detail: banned };
   if (isRepeat(t, previous)) return { ok: false, reason: "repeat" };
   return { ok: true };
+}
+
+/** توحيد مفتاح الحقل للمقارنة: severity و Severity و "pain severity" واحد. */
+export function normalizeFieldKey(field: string | null | undefined): string {
+  return (field ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+}
+
+/**
+ * فحص السؤال المولّد كاملًا: النص (validateQuestion) ثم الحقل المستهدف.
+ * الحقل الذي سُئل عنه مرة لا يُسأل ثانية، حتى لو أجاب المريض «ما اعرف» وحتى لو تغيّرت الصياغة.
+ * هذا ما يلتقط إعادة الصياغة التي يفوتها فحص الكلمات.
+ */
+export function validateNextQuestion(
+  q: { text: string; target_field: string },
+  previous: { question: string; field: string | null }[],
+  reservedFields: string[] = [],
+): Rejection {
+  const v = validateQuestion(q.text, previous.map((p) => p.question));
+  if (!v.ok) return v;
+  const f = normalizeFieldKey(q.target_field);
+  if (!f) return { ok: false, reason: "repeat_field", detail: "target_field is empty" };
+  const asked = new Set(previous.map((p) => normalizeFieldKey(p.field)).filter(Boolean));
+  if (asked.has(f)) return { ok: false, reason: "repeat_field", detail: f };
+  if (reservedFields.map(normalizeFieldKey).includes(f)) return { ok: false, reason: "repeat_field", detail: `${f} is asked by the system` };
+  return { ok: true };
+}
+
+/** خيارات «أخرى/نص حر» زائدة لأن الكتابة الحرة متاحة دائمًا في الواجهة. */
+const FILLER_OPTIONS = new Set(["اخري", "اخر", "غير ذلك", "شي ثاني", "شيء ثاني", "نص حر", "other", "اكتب", "اكتب المده"].map(normalizeArabic));
+
+/** ينظف خيارات الإجابة: يحذف الفارغ والقوالب مثل [] و[نص حر] و«أخرى» والمكرر، ويحد بستة. */
+export function cleanOptions(options: unknown): string[] {
+  if (!Array.isArray(options)) return [];
+  const out: string[] = [];
+  const seen = new Set<string>();
+  for (const o of options) {
+    if (typeof o !== "string") continue;
+    const t = o.trim();
+    if (!t || /[\[\]{}]/.test(t)) continue;
+    const n = normalizeArabic(t);
+    if (!n || FILLER_OPTIONS.has(n) || seen.has(n)) continue;
+    seen.add(n);
+    out.push(t);
+    if (out.length === 6) break;
+  }
+  return out;
 }
 
 /** يرجع قائمة المصادر غير الموجودة (مثل t9 وليس عندنا إلا t1..t5). */

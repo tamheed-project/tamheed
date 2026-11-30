@@ -11,6 +11,8 @@ export const CaseState = z.object({
   chronic_conditions: Sourced.nullable().default(null),
   symptom_tags: z.array(z.string()).default([]),
   unclear: z.array(z.object({ note: z.string(), sources: z.array(z.string()) })).default([]),
+  /** خطة الأسئلة: مفاتيح الحقول الأساسية لهذه الشكوى. الخادم يدمجها فلا يُحذف منها بند. */
+  plan: z.array(z.string()).default([]),
 });
 export type CaseState = z.infer<typeof CaseState>;
 

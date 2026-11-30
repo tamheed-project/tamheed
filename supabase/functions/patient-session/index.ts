@@ -1,9 +1,9 @@
 // فتح رابط المريض والتحقق بسنة الميلاد وتسجيل الموافقة المخفية.
 import { serviceClient } from "../_shared/db.ts";
-import { fail, json, logEvent, preflight } from "../_shared/http.ts";
+import { fail, json, logEvent, preflight, serve } from "../_shared/http.ts";
 import { FIRST_QUESTION, loadAppointment, loadTurns, MAX_FAILED_ATTEMPTS, publicQuestion } from "../_shared/patient.ts";
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   const pre = preflight(req);
   if (pre) return pre;
   if (req.method !== "POST") return fail(405, "method");
@@ -23,13 +23,18 @@ Deno.serve(async (req) => {
 
   if (body.action !== "verify") return fail(400, "bad_action");
 
-  const year = Number(body.birth_year);
-  if (!appt.verified_at && year !== appt.birth_year) {
-    const attempts = appt.failed_attempts + 1;
-    await db.from("appointments").update({ failed_attempts: attempts }).eq("id", appt.id);
-    logEvent("verify_failed", { appointment: appt.id, attempts });
-    return fail(403, attempts >= MAX_FAILED_ATTEMPTS ? "locked" : "wrong_birth_year",
-      attempts >= MAX_FAILED_ATTEMPTS ? linkMessage("locked") : `سنة الميلاد غير مطابقة. بقي ${MAX_FAILED_ATTEMPTS - attempts} محاولات.`);
+  if (!appt.verified_at) {
+    // فحص ذري في القاعدة: لا يُقيَّم أكثر من MAX_FAILED_ATTEMPTS تخمين خاطئ حتى مع الطلبات المتزامنة.
+    const year = Number.isInteger(Number(body.birth_year)) ? Number(body.birth_year) : -1;
+    const { data, error } = await db.rpc("verify_birth_year", { p_appointment: appt.id, p_year: year, p_max: MAX_FAILED_ATTEMPTS });
+    if (error) { logEvent("verify_rpc_failed", { appointment: appt.id }); return fail(500, "server"); }
+    const r = (data as { ok: boolean | null; attempts: number }[] | null)?.[0];
+    if (!r) return fail(410, "locked", linkMessage("locked")); // قُفل أو انتهى أثناء الطلب
+    if (!r.ok) {
+      logEvent("verify_failed", { appointment: appt.id, attempts: r.attempts });
+      return fail(403, r.attempts >= MAX_FAILED_ATTEMPTS ? "locked" : "wrong_birth_year",
+        r.attempts >= MAX_FAILED_ATTEMPTS ? linkMessage("locked") : `سنة الميلاد غير مطابقة. بقي ${MAX_FAILED_ATTEMPTS - r.attempts} محاولات.`);
+    }
   }
 
   if (!appt.verified_at) {

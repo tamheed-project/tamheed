@@ -6,15 +6,16 @@
     "apps/web"
   ],
   "engines": {
-    "node": ">=22.6"
+    "node": ">=22.9"
   },
   "scripts": {
     "dev": "npm run dev -w apps/web",
     "build": "npm run build -w apps/web",
     "typecheck": "npm run typecheck -w apps/web",
     "test:shared": "node --experimental-strip-types --no-warnings --test \"tests/**/*.test.mjs\"",
-    "prompt-lab": "node --experimental-strip-types --no-warnings scripts/prompt-lab/run.mjs",
-    "stt-eval": "node scripts/stt-eval/eval.mjs"
+    "prompt-lab": "node --env-file-if-exists=supabase/functions/.env --experimental-strip-types --no-warnings scripts/prompt-lab/run.mjs",
+    "stt-eval": "node scripts/stt-eval/eval.mjs",
+    "test:e2e:phase2": "node scripts/e2e/phase2.mjs"
   },
   "devDependencies": {
     "supabase": "^3.4.0"

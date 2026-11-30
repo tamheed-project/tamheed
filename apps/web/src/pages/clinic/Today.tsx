@@ -1,4 +1,4 @@
-import { Check, Copy, FileText, Link as LinkIcon, Plus, Send, X } from "lucide-react";
+import { Check, Copy, FileText, Link as LinkIcon, Plus, RefreshCw, Send, X } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useOutletContext } from "react-router";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -20,6 +20,16 @@ export function Today() {
   const { staff } = useOutletContext<ClinicContext>();
   const [rows, setRows] = useState<Appointment[]>([]);
   const [creating, setCreating] = useState(false);
+  const [reissued, setReissued] = useState<{ id: string; link: string }>();
+  const [reissueError, setReissueError] = useState<string>();
+
+  async function reissue(r: Appointment) {
+    if (!window.confirm(c.reissueConfirm)) return;
+    setReissueError(undefined);
+    const { data, error } = await supabase.rpc("reissue_link", { p_appointment: r.id });
+    if (error || typeof data !== "string") { setReissueError(c.reissueFailed); return; }
+    setReissued({ id: r.id, link: `${location.origin}/i/${data}` });
+  }
 
   const load = useCallback(async () => {
     const [from, to] = dayRange();
@@ -54,6 +64,7 @@ export function Today() {
       {creating && <NewAppointment clinicName={staff.clinic.name} onClose={() => { setCreating(false); void load(); }} />}
 
       <div className="mt-6 space-y-3">
+        <ErrorText>{reissueError}</ErrorText>
         {rows.length === 0 && <Card className="text-center text-muted">{c.empty}</Card>}
         {rows.map((r) => (
           <Card key={r.id} className="flex flex-wrap items-center gap-4">
@@ -65,10 +76,20 @@ export function Today() {
               <p className="text-sm text-muted">{new Date().getFullYear() - r.birth_year} سنة · {r.sex === "female" ? c.female : r.sex === "male" ? c.male : "—"}</p>
             </div>
             <StatusBadge status={r.status} />
+            {["not_started", "in_progress"].includes(r.status) && (
+              <Button variant="ghost" onClick={() => void reissue(r)}>
+                <RefreshCw size={18} strokeWidth={1.8} /> {c.reissue}
+              </Button>
+            )}
             {staff.role === "doctor" && ["completed", "emergency"].includes(r.status) && (
               <Link to={`/clinic/a/${r.id}`} className="inline-flex items-center gap-1 font-medium text-primary">
                 <FileText size={18} strokeWidth={1.8} /> {c.summary}
               </Link>
+            )}
+            {reissued?.id === r.id && (
+              <div className="w-full">
+                <LinkPanel link={reissued.link} name={r.patient_name} phone={r.patient_phone ?? ""} clinicName={staff.clinic.name} />
+              </div>
             )}
           </Card>
         ))}
@@ -84,7 +105,6 @@ function NewAppointment({ clinicName, onClose }: { clinicName: string; onClose: 
   const [sex, setSex] = useState<"male" | "female" | "">("");
   const [time, setTime] = useState("");
   const [link, setLink] = useState<string>();
-  const [copied, setCopied] = useState(false);
   const [error, setError] = useState<string>();
 
   async function create(e: FormEvent) {
@@ -96,8 +116,6 @@ function NewAppointment({ clinicName, onClose }: { clinicName: string; onClose: 
     if (error || !data?.[0]) { setError("تعذّر إنشاء الموعد"); return; }
     setLink(`${location.origin}/i/${data[0].token}`);
   }
-
-  const waNumber = phone.replace(/\D/g, "").replace(/^0+/, "").replace(/^(7\d{8})$/, "967$1");
 
   return (
     <Card className="mt-6">
@@ -123,25 +141,39 @@ function NewAppointment({ clinicName, onClose }: { clinicName: string; onClose: 
           <ErrorText>{error}</ErrorText>
         </form>
       ) : (
-        <div className="mt-4 space-y-3">
-          <p className="text-sm text-muted">{c.linkReady}</p>
-          <p className="break-all rounded-xl bg-ground p-3 font-mono text-sm" dir="ltr">{link}</p>
-          <div className="flex flex-wrap gap-3">
-            {waNumber && (
-              <a
-                className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-primary px-5 font-semibold text-white"
-                href={`https://wa.me/${waNumber}?text=${encodeURIComponent(ar.whatsappMessage(name, clinicName, link))}`}
-                target="_blank" rel="noreferrer"
-              >
-                <Send size={18} strokeWidth={1.8} /> {c.sendWhatsApp}
-              </a>
-            )}
-            <Button variant="secondary" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>
-              {copied ? <Check size={18} strokeWidth={1.8} /> : <Copy size={18} strokeWidth={1.8} />} {copied ? c.copied : c.copy}
-            </Button>
-          </div>
-        </div>
+        <LinkPanel link={link} name={name} phone={phone} clinicName={clinicName} />
       )}
     </Card>
+  );
+}
+
+/** رقم واتساب دولي من رقم يمني محلي: 0771234567 أو 771234567 ← 967771234567. */
+function whatsappNumber(phone: string): string {
+  return phone.replace(/\D/g, "").replace(/^0+/, "").replace(/^(7\d{8})$/, "967$1");
+}
+
+/** الرابط الخام يظهر هنا مرة واحدة: نسخ أو إرسال واتساب. */
+function LinkPanel({ link, name, phone, clinicName }: { link: string; name: string; phone: string; clinicName: string }) {
+  const [copied, setCopied] = useState(false);
+  const waNumber = whatsappNumber(phone);
+  return (
+    <div className="mt-4 space-y-3">
+      <p className="text-sm text-muted">{c.linkReady}</p>
+      <p className="break-all rounded-xl bg-ground p-3 font-mono text-sm" dir="ltr">{link}</p>
+      <div className="flex flex-wrap gap-3">
+        {waNumber && (
+          <a
+            className="inline-flex min-h-12 items-center gap-2 rounded-xl bg-primary px-5 font-semibold text-white"
+            href={`https://wa.me/${waNumber}?text=${encodeURIComponent(ar.whatsappMessage(name, clinicName, link))}`}
+            target="_blank" rel="noreferrer"
+          >
+            <Send size={18} strokeWidth={1.8} /> {c.sendWhatsApp}
+          </a>
+        )}
+        <Button variant="secondary" onClick={async () => { await navigator.clipboard.writeText(link); setCopied(true); }}>
+          {copied ? <Check size={18} strokeWidth={1.8} /> : <Copy size={18} strokeWidth={1.8} />} {copied ? c.copied : c.copy}
+        </Button>
+      </div>
+    </div>
   );
 }
