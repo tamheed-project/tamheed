@@ -13,6 +13,8 @@ export interface SessionResponse {
   status: InterviewStatus;
   question: PublicQuestion | null;
   completeness?: number;
+  /** بعد إجابتين «لا أعرف» متتاليتين: اقتراح زر «انتهيت» للمريض. */
+  suggest_finish?: boolean;
   answered?: number;
   emergency_phone?: string;
   clinic_phone?: string | null;

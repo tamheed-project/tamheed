@@ -1,12 +1,12 @@
 // تفريغ الصوت: Groq Whisper ثم Workers AI. الصوت لا يُخزَّن.
 import { transcribe } from "../_shared/ai/router.ts";
-import { fail, json, logEvent, preflight } from "../_shared/http.ts";
+import { fail, json, logEvent, preflight, serve } from "../_shared/http.ts";
 import { loadAppointment } from "../_shared/patient.ts";
 
 const MAX_BYTES = 10 * 1024 * 1024; // دقيقتان تقريبًا أقل بكثير من هذا
 const HINT = "مريض يمني يصف أعراضه للطبيب باللهجة اليمنية.";
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   const pre = preflight(req);
   if (pre) return pre;
   if (req.method !== "POST") return fail(405, "method");

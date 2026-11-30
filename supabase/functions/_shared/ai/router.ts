@@ -1,4 +1,4 @@
-import type { ZodType } from "npm:zod@3";
+import type { ZodType, ZodTypeDef } from "npm:zod@3";
 import { serviceClient } from "../db.ts";
 import { type ChatMessage, groqChatJson, ProviderError, type SttResult, groqTranscribe } from "./groq.ts";
 import { workersAiTranscribe } from "./workers-ai.ts";
@@ -22,7 +22,8 @@ export interface JsonCallOptions<T> {
   clinicId: string;
   purpose: string;
   messages: ChatMessage[];
-  schema: ZodType<T>;
+  /** النوع T هو ناتج المخطط بعد تطبيق القيم الافتراضية، لا مدخله. */
+  schema: ZodType<T, ZodTypeDef, unknown>;
   /** فحص إضافي بعد المخطط؛ يرجع سبب الرفض أو null. */
   check?: (value: T) => string | null;
   temperature?: number;

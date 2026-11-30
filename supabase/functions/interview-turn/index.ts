@@ -1,20 +1,21 @@
 // دورة المقابلة: حفظ الإجابة ← علامات الخطر ← الذكاء ← الفحص ← الاحتياطي ← الإلزامية ← الإكمال.
 import { callJson } from "../_shared/ai/router.ts";
 import { serviceClient } from "../_shared/db.ts";
-import { fail, json, logEvent, preflight } from "../_shared/http.ts";
+import { fail, json, logEvent, preflight, serve } from "../_shared/http.ts";
 import { ageFrom, loadAppointment, loadTurns, publicQuestion, type TurnRow } from "../_shared/patient.ts";
+import { checkPlan, mergePlan, remainingPlan, trailingDontKnow } from "../_shared/interview-logic.ts";
 import { buildInterviewMessages } from "../_shared/prompts/interview-turn.ts";
 import { evaluateRedFlags, type RedFlagRule } from "../_shared/redflags.ts";
 import { type CaseState, emptyCaseState, TurnResult } from "../_shared/schemas.ts";
 import { generateSummary } from "../_shared/summary.ts";
-import { collectSources, invalidSources, validateQuestion } from "../_shared/validators.ts";
+import { cleanOptions, collectSources, invalidSources, validateNextQuestion } from "../_shared/validators.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
 const MODES = new Set(["choice", "text", "voice"]);
 const MAX_ANSWER_CHARS = 4000;
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   const pre = preflight(req);
   if (pre) return pre;
   if (req.method !== "POST") return fail(405, "method");
@@ -70,8 +71,17 @@ Deno.serve(async (req) => {
 
   if (!inMandatoryPhase && !guardHit) {
     const validIds = new Set(answered.map((t) => `t${t.seq}`));
-    const previousQuestions = turns.map((t) => t.question_text);
+    const previous = turns.map((t) => ({ question: t.question_text, field: t.field }));
+    const mandatoryFields = (mandatory ?? []).map((m) => m.field);
     const { data: clinic } = await db.from("clinics").select("ai_notes").eq("id", appt.clinic_id).single();
+    const askedFields = turns.map((t) => t.field);
+    const prevPlan = mergePlan(caseState.plan, [], mandatoryFields);
+    const signals = {
+      questionsAsked: Math.max(0, turns.length - 1),
+      trailingDontKnow: trailingDontKnow(answered.map((t) => t.answer_text)),
+      plan: prevPlan,
+      remaining: remainingPlan(prevPlan, askedFields),
+    };
 
     const ai = await callJson({
       clinicId: appt.clinic_id,
@@ -79,23 +89,27 @@ Deno.serve(async (req) => {
       schema: TurnResult,
       messages: buildInterviewMessages({
         age: ageFrom(appt.birth_year), sex: appt.sex, clinicNotes: clinic?.ai_notes, caseState,
-        turns: turns.map((t) => ({ id: `t${t.seq}`, question: t.question_text, answer: t.answer_text })),
-        mandatoryFields: (mandatory ?? []).map((m) => m.field),
+        turns: turns.map((t) => ({ id: `t${t.seq}`, question: t.question_text, answer: t.answer_text, field: t.field })),
+        mandatoryFields,
+        signals,
       }),
       check: (r) => {
+        // تنبيه الخطر من الذكاء لا يُرفض أبدًا بسبب فحوص السؤال التالي (القاعدة 2: الذكاء يضيف ولا يُسقَط تنبيهه).
+        if (r.ai_red_flag) return null;
         const bad = invalidSources(collectSources(r.case_state), validIds);
         if (bad.length) return `unknown sources ${bad.join(",")}; valid ids: ${[...validIds].join(",")}`;
         if (!r.stop && !r.next_question) return "stop=false requires next_question";
         if (r.next_question) {
-          const v = validateQuestion(r.next_question.text, previousQuestions);
+          const v = validateNextQuestion(r.next_question, previous, mandatoryFields);
           if (!v.ok) return `next_question rejected: ${v.reason}${v.detail ? ` (${v.detail})` : ""}`;
         }
-        return null;
+        return checkPlan(r, mergePlan(prevPlan, r.case_state.plan, mandatoryFields), askedFields);
       },
     });
 
     if (ai) {
-      caseState = ai.value.case_state;
+      // الخطة تُدمج في الخادم: لا يُحذف منها بند سابق.
+      caseState = { ...ai.value.case_state, plan: mergePlan(prevPlan, ai.value.case_state.plan, mandatoryFields) };
       completeness = ai.value.completeness;
       await db.from("case_states").upsert({ appointment_id: appt.id, state: caseState, completeness, updated_at: new Date().toISOString() });
       if (ai.value.ai_red_flag) {
@@ -106,9 +120,9 @@ Deno.serve(async (req) => {
       if (tagHits.length) return await emergency(appt.id, appt.clinic_id, tagHits.map((h) => ({ rule_id: h.rule_id, detail: h.label })), tagHits[0].patient_message);
       if (!ai.value.stop && ai.value.next_question) {
         const q = ai.value.next_question;
-        next = { kind: "generated", field: q.target_field, text: q.text, options: q.options.slice(0, 6), model: ai.model };
+        next = { kind: "generated", field: q.target_field, text: q.text, options: cleanOptions(q.options), model: ai.model };
       }
-      logEvent("ai_turn", { appointment: appt.id, model: ai.model, stop: ai.value.stop, reason: ai.value.stop_reason, completeness });
+      logEvent("ai_turn", { appointment: appt.id, model: ai.model, stop: ai.value.stop, reason: ai.value.stop_reason, completeness, plan_items: caseState.plan.length, dont_know: signals.trailingDontKnow });
     } else {
       // 3) الذكاء غير متاح: سؤال احتياطي لم يُسأل بعد
       const { data: fb } = await db.from("fallback_questions").select("field, question_text, options").eq("clinic_id", appt.clinic_id).order("position");
@@ -146,7 +160,9 @@ Deno.serve(async (req) => {
   }).select("id, seq, kind, field, question_text, options, answer_text, input_mode").single();
   if (error || !inserted) { logEvent("turn_insert_failed", { appointment: appt.id }); return fail(500, "server"); }
 
-  return json({ status: "in_progress", question: publicQuestion(inserted as TurnRow), completeness: completeness ?? undefined });
+  // بعد إجابتين «لا أعرف» متتاليتين يُقترح على المريض زر «انتهيت» (القرار له).
+  const suggestFinish = next.kind === "generated" && trailingDontKnow(answered.map((t) => t.answer_text)) >= 2;
+  return json({ status: "in_progress", question: publicQuestion(inserted as TurnRow), completeness: completeness ?? undefined, suggest_finish: suggestFinish });
 });
 
 async function emergency(appointmentId: string, clinicId: string, events: { rule_id: string | null; detail: string }[], message: string | null, source: "rule" | "ai" = "rule") {

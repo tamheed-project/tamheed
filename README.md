@@ -21,7 +21,7 @@
 
 - **الواجهة:** React + Vite + TypeScript، تطبيق ويب قابل للتثبيت (PWA)، Tailwind CSS، أيقونات lucide-react. تُستضاف كملفات ثابتة (Cloudflare).
 - **الخادم والبيانات:** Supabase: قاعدة PostgreSQL مع RLS، والدخول (Auth)، ودوال Edge Functions (Deno).
-- **الذكاء الاصطناعي:** Groq (GPT-OSS 120B وQwen 3.8 27B وWhisper Large v3)، وCloudflare Workers AI احتياطيًا للصوت، وOpenAI API خيار مدفوع لاحقًا.
+- **الذكاء الاصطناعي:** Groq (GPT-OSS 120B وQwen 3.8 27B وWhisper Large v3)، وCloudflare Workers AI احتياطيًا للصوت. لا OpenAI API.
 
 ## البدء السريع (تطوير محلي)
 

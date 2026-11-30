@@ -16,8 +16,7 @@ jobs:
       - uses: actions/setup-node@v4
         with:
           node-version-file: .nvmrc
-      # لا يوجد ملف lock بعد: بعد أول `npm install` محليًا التزم package-lock.json وغيّر هذا إلى `npm ci`
-      - run: npm install --no-audit --no-fund
+      - run: npm ci --no-audit --no-fund
       - run: npm run test:shared
       - run: npm run typecheck
       - run: npm run build
@@ -35,3 +34,14 @@ jobs:
       - name: deno check
         working-directory: supabase/functions
         run: deno check */index.ts
+
+  # اختبار RLS: يطبّق الترحيلات على قاعدة محلية ثم يشغّل supabase/tests/*.sql (pgTAP)
+  database:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: supabase/setup-cli@v1
+        with:
+          version: 3.4.0 # نفس إصدار package-lock.json
+      - run: supabase db start
+      - run: supabase test db

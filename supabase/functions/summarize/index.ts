@@ -1,9 +1,9 @@
 // إعادة توليد الملخص بطلب الطبيب.
 import { serviceClient, userClient } from "../_shared/db.ts";
-import { fail, json, preflight } from "../_shared/http.ts";
+import { fail, json, preflight, serve } from "../_shared/http.ts";
 import { generateSummary } from "../_shared/summary.ts";
 
-Deno.serve(async (req) => {
+serve(async (req) => {
   const pre = preflight(req);
   if (pre) return pre;
   if (req.method !== "POST") return fail(405, "method");

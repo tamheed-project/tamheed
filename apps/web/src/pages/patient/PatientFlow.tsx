@@ -12,7 +12,7 @@ const t = ar.patient;
 type Stage =
   | { kind: "loading" }
   | { kind: "welcome"; clinic: string }
-  | { kind: "question"; q: PublicQuestion; completeness: number }
+  | { kind: "question"; q: PublicQuestion; completeness: number; suggestFinish: boolean }
   | { kind: "emergency"; message: string; phone: string }
   | { kind: "done" }
   | { kind: "error"; message: string };
@@ -38,7 +38,7 @@ export function PatientFlow() {
   function apply(r: SessionResponse) {
     if (r.status === "emergency") setStage({ kind: "emergency", message: r.message ?? ar.patient.emergencyTitle, phone: r.emergency_phone ?? "191" });
     else if (r.status === "completed" || !r.question) setStage({ kind: "done" });
-    else setStage((s) => ({ kind: "question", q: r.question!, completeness: r.completeness ?? (s.kind === "question" ? s.completeness : 5) }));
+    else setStage((s) => ({ kind: "question", q: r.question!, completeness: r.completeness ?? (s.kind === "question" ? s.completeness : 5), suggestFinish: r.suggest_finish === true }));
   }
 
   async function run(fn: () => Promise<SessionResponse>) {
@@ -64,6 +64,7 @@ export function PatientFlow() {
           token={token}
           q={stage.q}
           completeness={stage.completeness}
+          suggestFinish={stage.suggestFinish}
           busy={busy}
           error={error}
           onAnswer={(text, mode) => run(() => patientApi.answer(token, text, mode))}
@@ -118,11 +119,11 @@ function Welcome({ clinic, busy, error, onStart }: { clinic: string; busy: boole
 }
 
 function QuestionScreen(props: {
-  token: string; q: PublicQuestion; completeness: number; busy: boolean; error?: string;
+  token: string; q: PublicQuestion; completeness: number; suggestFinish: boolean; busy: boolean; error?: string;
   onAnswer: (text: string, mode: "choice" | "text" | "voice") => void;
   onFinish: (text?: string) => void;
 }) {
-  const { token, q, completeness, busy, error, onAnswer, onFinish } = props;
+  const { token, q, completeness, suggestFinish, busy, error, onAnswer, onFinish } = props;
   const [text, setText] = useState(() => localStorage.getItem(draftKey(token, q.seq)) ?? "");
   const [mode, setMode] = useState<"text" | "voice">("text");
   const [recording, setRecording] = useState<Recording | null>(null);
@@ -232,12 +233,16 @@ function QuestionScreen(props: {
         <ErrorText>{voiceError ?? error}</ErrorText>
       </div>
 
+      {suggestFinish && !isFree && (
+        <p className="mt-6 rounded-2xl bg-mint p-4 text-base leading-relaxed text-ink" role="note">{t.finishHint}</p>
+      )}
+
       <div className="mt-auto flex gap-3 pt-6">
         <Button className="flex-1 text-lg" disabled={!text.trim() || busy || !!recording} onClick={() => submit(text, mode)}>
           {busy ? t.thinking : t.next} <ArrowLeft size={20} strokeWidth={1.8} />
         </Button>
         {!isFree && (
-          <Button variant="ghost" disabled={busy} onClick={() => onFinish(text.trim() || undefined)}>{t.finish}</Button>
+          <Button variant={suggestFinish ? "secondary" : "ghost"} disabled={busy} onClick={() => onFinish(text.trim() || undefined)}>{t.finish}</Button>
         )}
       </div>
     </div>
