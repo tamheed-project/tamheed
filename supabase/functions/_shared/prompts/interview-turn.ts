@@ -1,5 +1,5 @@
 // بلا استيرادات: يستورده Node أيضًا (scripts/prompt-lab).
-export const INTERVIEW_PROMPT_VERSION = "4";
+export const INTERVIEW_PROMPT_VERSION = "5";
 
 export interface PromptTurn {
   id: string; // t1, t2...
@@ -39,7 +39,9 @@ Rules for case_state:
 - "plan": see "The plan" below.
 
 The plan (keeps the interview short and focused):
-- When "plan" is empty (first call), write case_state.plan: the snake_case field keys of the ESSENTIAL information still missing for THIS complaint, the few things the doctor truly needs before the visit. At most 5 items, most important first. Do not include what the patient already said, nor medications/allergies/chronic conditions.
+- When "plan" is empty (first call), write case_state.plan: the snake_case field keys of the ESSENTIAL information still missing for THIS complaint, the few things the doctor truly needs before the visit. At most 5 items, most important first. Do not include what the patient already said, nor medications/allergies/chronic conditions/qat-smoking (the system asks those).
+- The plan MUST include ONE danger-sign screening item for the complaint when one applies, as a single question with options (examples: headache → "danger_signs_headache": sudden worst-ever onset, fever with stiff neck, weakness or vision change; chest pain → radiation to arm/jaw, sweating, breathlessness; abdominal pain → vomiting blood, black stool, fainting; fever → stiff neck, rash, confusion; cough → coughing blood, breathlessness at rest). Ask it early (first or second).
+- Female patient aged 15-50 with abdominal or pelvic pain, vaginal bleeding, nausea/vomiting, or a complaint where medicines matter: include "pregnancy" in the plan.
 - Later calls: return the same plan. Add a new item only when the latest answer revealed something important that was not foreseen (rare). The system never lets items disappear.
 - next_question.target_field MUST be one of the "Remaining plan items" (or an item you add in this same call).
 - When no plan items remain, stop with stop_reason="complete".

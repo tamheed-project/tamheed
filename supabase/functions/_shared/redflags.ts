@@ -1,4 +1,4 @@
-import { containsPhrase, normalizeArabic } from "./arabic.ts";
+import { containsUnnegatedPhrase, normalizeArabic } from "./arabic.ts";
 
 export interface RedFlagRule {
   id: string;
@@ -20,13 +20,16 @@ export interface RedFlagHit {
  * القواعد قطعية ولا تعتمد على الذكاء الاصطناعي.
  */
 export function evaluateRedFlags(rules: RedFlagRule[], texts: string[], tags: string[] = []): RedFlagHit[] {
-  const haystack = normalizeArabic(texts.join(" \n "));
+  // كل إجابة تُفحص وحدها (فلا يُلغي «لا» في آخر إجابة عبارةً في أول الإجابة التالية)،
+  // والمجموعات المختلفة يمكن أن تتحقق من إجابات مختلفة.
+  const answers = texts.map(normalizeArabic).filter(Boolean);
+  const matches = (phrase: string) => answers.some((a) => containsUnnegatedPhrase(a, phrase));
   const tagSet = new Set(tags);
   const hits: RedFlagHit[] = [];
   for (const r of rules) {
     if (!r.enabled) continue;
     const byWords = r.groups.length > 0 &&
-      r.groups.every((g) => g.some((phrase) => containsPhrase(haystack, phrase)));
+      r.groups.every((g) => g.some(matches));
     const byTags = r.tags_all.length > 0 && r.tags_all.every((t) => tagSet.has(t));
     if (byWords || byTags) hits.push({ rule_id: r.id, label: r.label, patient_message: r.patient_message });
   }

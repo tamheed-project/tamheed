@@ -70,7 +70,7 @@ try {
   check(r.data.status === "completed", `المقابلة تكتمل (${kinds.length} سؤالًا بعد الوصف)`, JSON.stringify(r.data).slice(0, 200));
   check(kinds.length > 0 && kinds.every((k) => k === "fallback" || k === "mandatory"), `الأسئلة احتياطية ثم إلزامية فقط (${[...new Set(kinds)].join("، ")})`);
   check(kinds.lastIndexOf("fallback") < kinds.indexOf("mandatory"), "الإلزامية بعد الاحتياطية");
-  check(kinds.filter((k) => k === "mandatory").length === 3, "الأسئلة الإلزامية الثلاثة كلها سُئلت");
+  check(kinds.filter((k) => k === "mandatory").length === 4, "الأسئلة الإلزامية الأربعة كلها سُئلت");
   check(new Set(fields).size === fields.length, "لا سؤال مكرر");
 
   const turns = await get(`/rest/v1/turns?appointment_id=eq.${a.appointment_id}&select=seq,answer_text&order=seq`);
@@ -87,7 +87,7 @@ try {
 
   console.log("\nعلامات الخطر بالقواعد");
   const rules = await get(`/rest/v1/red_flag_rules?clinic_id=eq.${clinicId}&select=id,label,groups`);
-  check(rules.length === 5, `قواعد العيادة الافتراضية (${rules.length})`);
+  check(rules.length === 10, `قواعد العيادة الافتراضية (${rules.length})`);
   for (const rule of rules) {
     const phrase = rule.groups.map((g) => g[0]).join(" و");
     const e = await start();

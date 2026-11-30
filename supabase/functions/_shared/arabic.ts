@@ -34,3 +34,30 @@ export function containsPhrase(normalizedText: string, phrase: string): boolean 
   if (!p) return false;
   return new RegExp(`(^| )[وفبلك]{0,2}${escapeRe(p)}( |$)`).test(normalizedText);
 }
+
+/**
+ * نفي صريح يسبق العبارة مباشرة فيُلغيها: «ما عندي ضيق نفس»، «لا ضيق نفس»، «مش حامل».
+ * متعمَّد أن يكون ضيقًا: النفي البعيد أو غير الصريح لا يُلغي («ما نمت من ضيق نفس» تبقى خطرًا).
+ * يُقبل حرف «و» ملتصقًا بأوله («وما عندي»، «ولا»).
+ */
+export const NEGATION_PREFIXES = [
+  "لا", "ما عندي", "ماعندي", "ما عنديش", "ماعنديش", "ما فيش", "مافيش", "ما في", "مافي", "ما فيه",
+  "بدون", "من غير", "مش", "مو", "ليس", "ليس عندي", "لا يوجد", "ما معي", "ما جاني", "ماجاني",
+  "ما جاتني", "ما حصل", "ما فيني", "لست",
+];
+
+const negationRe = new RegExp(
+  `(^| )و?(${NEGATION_PREFIXES.map((n) => escapeRe(normalizeArabic(n))).join("|")})$`,
+);
+
+/** مثل containsPhrase، لكن يتجاهل كل ظهور للعبارة مسبوق مباشرة بنفي صريح. */
+export function containsUnnegatedPhrase(normalizedText: string, phrase: string): boolean {
+  const p = normalizeArabic(phrase);
+  if (!p) return false;
+  const re = new RegExp(`(^| )([وفبلك]{0,2})${escapeRe(p)}(?= |$)`, "g");
+  for (const m of normalizedText.matchAll(re)) {
+    const before = normalizedText.slice(0, m.index! + m[1].length).trimEnd();
+    if (!negationRe.test(before)) return true;
+  }
+  return false;
+}
