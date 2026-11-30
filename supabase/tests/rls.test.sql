@@ -62,6 +62,11 @@ insert into all_tables values ('clinics'), ('staff'), ('appointments'), ('turns'
   ('mandatory_questions'), ('red_flag_rules'), ('fallback_questions'), ('red_flag_events'), ('audit_log'), ('ai_usage');
 grant select on all_tables to anon, authenticated;
 
+-- ───────── 0) دور الخدمة (الدوال) يملك صلاحيات الجداول ─────────
+-- مشاريع السحابة الجديدة لا تمنحها تلقائيًا؛ غيابها يكسر كل الدوال (ترحيل 20261201000200).
+select ok(has_table_privilege('service_role', format('public.%I', name), 'select, insert, update, delete'),
+          format('service_role يقرأ ويكتب %s', name)) from all_tables;
+
 -- ───────── 1) المريض / المفتاح العام (anon): لا يقرأ أي جدول ─────────
 set local role anon;
 select is(pg_temp.visible(name), 0::bigint, format('anon لا يرى أي صف في %s', name)) from all_tables;

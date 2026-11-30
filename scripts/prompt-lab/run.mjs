@@ -3,13 +3,14 @@
 // فتصبح الإجابات مطابقة للسؤال المطروح وتصلح النتيجة لمراجعة الطبيب.
 // بيانات وهمية فقط. يطبّق نفس فحوص الخادم: المخطط، المصادر، التكرار بالنص والحقل، تنظيف الخيارات.
 //
-// npm run prompt-lab -- [--dry-run] [--case cases/headache.json] [--out docs/review/prompt-lab-v2.md]
+// npm run prompt-lab -- [--dry-run]  (يعمل بـ Deno لأنه يستورد مخطط الخادم npm:zod) [--case cases/headache.json] [--out docs/review/prompt-lab-v2.md]
 import { readdir, readFile, writeFile, mkdir } from "node:fs/promises";
 import { join, dirname } from "node:path";
 import { fileURLToPath } from "node:url";
 import { buildInterviewMessages, INTERVIEW_PROMPT_VERSION } from "../../supabase/functions/_shared/prompts/interview-turn.ts";
 import { cleanOptions, collectSources, invalidSources, validateNextQuestion } from "../../supabase/functions/_shared/validators.ts";
 import { checkPlan, mergePlan, remainingPlan, trailingDontKnow } from "../../supabase/functions/_shared/interview-logic.ts";
+import { TurnResult } from "../../supabase/functions/_shared/schemas.ts";
 
 const dir = dirname(fileURLToPath(import.meta.url));
 const args = process.argv.slice(2);
@@ -81,10 +82,14 @@ async function interviewTurn(c, state, turns) {
   for (let attempt = 0; attempt < 2; attempt++) {
     const r = await groq(model, messages, true);
     tokens += r.tokens;
-    let out = null;
-    try { out = JSON.parse(r.text); } catch { /* يُرفض أدناه */ }
+    let raw = null;
+    try { raw = JSON.parse(r.text); } catch { /* يُرفض أدناه */ }
+    // نفس مخطط الخادم (Zod)، فيلتقط المختبر أي شكل يرفضه الخادم.
+    const parsed = TurnResult.safeParse(raw);
+    let out = parsed.success ? parsed.data : null;
     let problem = null;
-    if (!out || typeof out !== "object" || !out.case_state) problem = "invalid_json_schema";
+    if (raw === null) problem = "invalid_json";
+    else if (!parsed.success) problem = `invalid_json_schema: ${parsed.error.issues.slice(0, 5).map((i) => `${i.path.join(".") || "(root)"} ${i.code}`).join("; ")}`;
     else if (out.ai_red_flag) problem = null; // مطابق للخادم: تنبيه الخطر لا يُرفض
     else {
       const bad = invalidSources(collectSources(out.case_state), validIds);

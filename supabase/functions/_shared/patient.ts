@@ -1,4 +1,5 @@
 import { serviceClient } from "./db.ts";
+import { logEvent } from "./http.ts";
 import { isTokenShape, sha256Hex } from "./token.ts";
 
 export interface AppointmentRow {
@@ -16,11 +17,16 @@ export type LoadResult =
 /** يحمّل الموعد من بصمة الرمز ويتحقق من الصلاحية. */
 export async function loadAppointment(token: unknown, requireVerified: boolean): Promise<LoadResult> {
   if (!isTokenShape(token)) return { ok: false, code: "bad_token" };
-  const { data } = await serviceClient()
+  const { data, error } = await serviceClient()
     .from("appointments")
     .select("id, clinic_id, birth_year, sex, link_expires_at, failed_attempts, verified_at, status")
     .eq("token_hash", await sha256Hex(token))
     .maybeSingle();
+  if (error) {
+    // خطأ قاعدة (صلاحيات، اتصال...) ليس «رابطًا غير صحيح»: يُسجَّل رمزه ويُرد بخطأ عام 500 عبر serve().
+    logEvent("db_error", { where: "load_appointment", code: error.code ?? "unknown" });
+    throw new Error("db_error");
+  }
   if (!data) return { ok: false, code: "bad_token" };
   if (new Date(data.link_expires_at) < new Date()) return { ok: false, code: "expired" };
   if (data.failed_attempts >= MAX_FAILED_ATTEMPTS) return { ok: false, code: "locked" };

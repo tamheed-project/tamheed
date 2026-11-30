@@ -1,5 +1,6 @@
 import type { ZodType, ZodTypeDef } from "npm:zod@3";
 import { serviceClient } from "../db.ts";
+import { logEvent } from "../http.ts";
 import { type ChatMessage, groqChatJson, ProviderError, type SttResult, groqTranscribe } from "./groq.ts";
 import { workersAiTranscribe } from "./workers-ai.ts";
 
@@ -43,8 +44,14 @@ export async function callJson<T>(opts: JsonCallOptions<T>): Promise<{ value: T;
         let parsed: unknown;
         try { parsed = JSON.parse(r.text); } catch { parsed = null; }
         const result = opts.schema.safeParse(parsed);
-        const problem = !result.success ? "invalid_json_schema" : opts.check?.(result.data) ?? null;
+        // سبب الرفض: مسارات الحقول ورموز الخطأ فقط، دون أي نص من المريض أو من رد النموذج.
+        const problem = parsed === null
+          ? "invalid_json"
+          : !result.success
+          ? `invalid_json_schema: ${result.error.issues.slice(0, 5).map((i) => `${i.path.join(".") || "(root)"} ${i.code}`).join("; ")}`
+          : opts.check?.(result.data) ?? null;
         if (result.success && !problem) return { value: result.data, model };
+        logEvent("ai_rejected", { purpose: opts.purpose, model, attempt, problem: problem!.slice(0, 300) });
         messages = [...opts.messages, { role: "assistant", content: r.text },
           { role: "user", content: `Your previous output was rejected: ${problem}. Return corrected JSON only.` }];
       } catch (e) {

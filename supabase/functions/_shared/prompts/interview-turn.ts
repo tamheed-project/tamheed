@@ -1,5 +1,5 @@
 // بلا استيرادات: يستورده Node أيضًا (scripts/prompt-lab).
-export const INTERVIEW_PROMPT_VERSION = "3";
+export const INTERVIEW_PROMPT_VERSION = "4";
 
 export interface PromptTurn {
   id: string; // t1, t2...
@@ -65,7 +65,11 @@ Stopping (there is NO fixed number of questions):
 Danger: if anything suggests an emergency (e.g. chest pain with breathlessness, stroke signs, heavy bleeding, fainting, seizure, thoughts of self-harm, severe breathing difficulty), set "ai_red_flag": {"reason": "<short Arabic reason>", "sources": [...]}. Otherwise null.
 
 Output ONLY a JSON object with exactly these keys:
-{"case_state": {...}, "completeness": int, "stop": bool, "stop_reason": "none|complete|no_new_info|patient_fatigue", "next_question": {"text": str, "target_field": str, "options": [str]} | null, "ai_red_flag": {...} | null}`;
+{"case_state": {...}, "completeness": int, "stop": bool, "stop_reason": "none|complete|no_new_info|patient_fatigue", "next_question": {"text": str, "target_field": str, "options": [str]} | null, "ai_red_flag": {"reason": str, "sources": [turn ids]} | null}
+
+case_state MUST have exactly this shape (the system rejects any other shape). A Sourced value is {"value": str, "sources": [turn ids, at least one]}:
+{"chief_complaint": Sourced | null, "onset": Sourced | null, "fields": [{"key": str, "label": str, "value": str, "sources": [turn ids]}], "medications": Sourced | null, "allergies": Sourced | null, "chronic_conditions": Sourced | null, "symptom_tags": [str], "unclear": [{"note": str, "sources": [turn ids]}], "plan": [str]}
+Never write a plain string where an object is expected (e.g. "unclear": ["..."] is wrong; use [{"note": "...", "sources": ["t2"]}]).`;
 
 export function buildInterviewMessages(input: InterviewPromptInput) {
   const turns = input.turns
