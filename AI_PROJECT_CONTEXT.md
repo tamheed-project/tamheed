@@ -37,8 +37,13 @@ Diagnosis and medical decisions always stay with the doctor. The system never di
 | 14 | No fixed question limit: the AI decides dynamically when the picture is complete |
 | 15 | Doctor account and admin account are one: roles are only `doctor` (full rights) and `reception` |
 | 16 | Professional logo, attractive colors, modern icons across the system |
+| 17 | Built by AI coding tools (Claude Code, Codex): keep context docs current every session |
+| 18 | Reception enters appointments manually in v1; keep the design open to automated booking later |
+| 19 | **Adult patients only.** No pediatric/guardian questions |
+| 20 | **No OpenAI API** (owner cannot fund it). STT is Groq Whisper → Workers AI only |
+| 21 | No integration with an external medical-records system |
 
-Assumptions still open (ask the owner before building on them): single clinic at launch; no booking system (reception enters appointments manually); adult patients primarily; Arabic UI only.
+Assumptions still open (ask the owner before building on them): single clinic at launch; Arabic UI only.
 
 ## 3. Architecture
 
@@ -55,7 +60,6 @@ Supabase Auth + PostgreSQL (RLS)  ◄──────  Supabase Edge Functions
                                               ▼
                                    AI router → Groq (primary, free)
                                              → Cloudflare Workers AI (STT fallback)
-                                             → OpenAI API (optional paid, later)
 GitHub Actions: CI + daily encrypted pg_dump → Cloudflare R2
 ```
 
