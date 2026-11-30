@@ -2,8 +2,12 @@
   "name": "tamheed",
   "private": true,
   "version": "0.1.0",
-  "workspaces": ["apps/web"],
-  "engines": { "node": ">=22.6" },
+  "workspaces": [
+    "apps/web"
+  ],
+  "engines": {
+    "node": ">=22.6"
+  },
   "scripts": {
     "dev": "npm run dev -w apps/web",
     "build": "npm run build -w apps/web",
@@ -11,5 +15,8 @@
     "test:shared": "node --experimental-strip-types --no-warnings --test \"tests/**/*.test.mjs\"",
     "prompt-lab": "node --experimental-strip-types --no-warnings scripts/prompt-lab/run.mjs",
     "stt-eval": "node scripts/stt-eval/eval.mjs"
+  },
+  "devDependencies": {
+    "supabase": "^3.4.0"
   }
 }
