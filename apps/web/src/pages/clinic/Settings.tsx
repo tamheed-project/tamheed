@@ -1,4 +1,4 @@
-import { Gauge, ListChecks, Save, ShieldAlert, ShieldCheck, SlidersHorizontal, Users } from "lucide-react";
+import { Copy, Gauge, ListChecks, Save, ShieldAlert, ShieldCheck, SlidersHorizontal, Trash2, UserPlus, Users } from "lucide-react";
 import { type ReactNode, useCallback, useEffect, useState } from "react";
 import { Navigate, useOutletContext } from "react-router";
 import { Button, Card, ErrorText, Field } from "../../components/ui";
@@ -6,6 +6,8 @@ import { ar } from "../../i18n/ar";
 import { logAudit } from "../../lib/audit";
 import { parseClinicSettings } from "../../lib/clinicSettings";
 import { supabase } from "../../lib/supabase";
+import type { StaffMember } from "../../lib/types";
+import type { StaffInfo } from "../../lib/useStaff";
 import type { ClinicContext } from "./ClinicLayout";
 
 const S = ar.settings;
@@ -177,7 +179,7 @@ export function Settings() {
       </Section>
 
       <div className="grid gap-6 md:grid-cols-2">
-        <Section Icon={Users} title={S.team}><p className="mt-2 text-sm text-muted">{S.teamSoon}</p></Section>
+        <Section Icon={Users} title={S.team}><TeamSection staff={staff} /></Section>
         <Section Icon={Gauge} title={S.usage}><p className="mt-2 text-sm text-muted">{S.usageToday}: {usageToday ?? "…"}</p></Section>
       </div>
     </div>
@@ -193,5 +195,90 @@ function Section({ Icon, title, tone, children }: { Icon: typeof Gauge; title: s
       </h2>
       {children}
     </Card>
+  );
+}
+
+/** الفريق عبر دالة manage-staff (التسجيل العام مغلق، فالإنشاء على الخادم). */
+function TeamSection({ staff }: { staff: StaffInfo }) {
+  const [members, setMembers] = useState<StaffMember[]>();
+  const [email, setEmail] = useState("");
+  const [name, setName] = useState("");
+  const [busy, setBusy] = useState(false);
+  const [error, setError] = useState<string>();
+  const [created, setCreated] = useState<{ email: string; temp_password: string }>();
+
+  const call = useCallback(async (body: Record<string, unknown>) => {
+    const { data, error } = await supabase.functions.invoke("manage-staff", { body });
+    if (error) {
+      // رسالة الخادم العربية إن وُجدت، وإلا رسالة عامة.
+      let message = S.teamFailed;
+      try { message = (await (error as { context?: Response }).context?.json())?.message ?? message; } catch { /* عامة */ }
+      throw new Error(message);
+    }
+    return data;
+  }, []);
+
+  const load = useCallback(async () => {
+    try { setMembers((await call({ action: "list" })).members); } catch (e) { setError((e as Error).message); }
+  }, [call]);
+  useEffect(() => { void load(); }, [load]);
+
+  async function add(e: React.FormEvent) {
+    e.preventDefault();
+    setBusy(true); setError(undefined);
+    try {
+      const r = await call({ action: "add", email, display_name: name });
+      setCreated({ email: r.email, temp_password: r.temp_password });
+      setEmail(""); setName("");
+      void load();
+    } catch (e) { setError((e as Error).message); }
+    setBusy(false);
+  }
+  async function remove(m: StaffMember) {
+    if (!window.confirm(S.removeConfirm)) return;
+    setError(undefined);
+    try { await call({ action: "remove", user_id: m.user_id }); void load(); } catch (e) { setError((e as Error).message); }
+  }
+
+  return (
+    <div>
+      <p className="mt-2 text-sm text-muted">{S.teamHint}</p>
+      <ul className="mt-3 divide-y divide-line">
+        {(members ?? []).map((m) => (
+          <li key={m.user_id} className="flex flex-wrap items-center justify-between gap-2 py-3">
+            <div>
+              <p className="font-medium">{m.display_name} {m.user_id === staff.user_id && <span className="text-sm text-muted">({S.you})</span>}</p>
+              <p className="text-sm text-muted"><span dir="ltr">{m.email}</span> · {m.role === "doctor" ? S.roleDoctor : S.roleReception}</p>
+            </div>
+            {m.role === "reception" && (
+              <Button variant="ghost" onClick={() => void remove(m)}><Trash2 size={18} strokeWidth={1.8} /> {S.remove}</Button>
+            )}
+          </li>
+        ))}
+      </ul>
+
+      {created ? (
+        <div className="mt-4 rounded-xl bg-mint p-4">
+          <p className="font-medium">{S.tempPasswordTitle}</p>
+          <p className="mt-2" dir="ltr">{created.email}</p>
+          <p className="mt-1 flex items-center gap-2 font-mono text-lg" dir="ltr">
+            {created.temp_password}
+            <button type="button" aria-label={S.copyPassword} className="text-primary" onClick={() => void navigator.clipboard?.writeText(created.temp_password)}>
+              <Copy size={18} strokeWidth={1.8} />
+            </button>
+          </p>
+          <p className="mt-2 text-sm text-warning">{S.tempPasswordOnce}</p>
+          <Button className="mt-3" variant="secondary" onClick={() => setCreated(undefined)}>{S.done}</Button>
+        </div>
+      ) : (
+        <form onSubmit={add} className="mt-4 space-y-3">
+          <p className="text-sm font-semibold">{S.addReception}</p>
+          <Field label={S.staffEmail} type="email" dir="ltr" value={email} onChange={(e) => setEmail(e.target.value)} required />
+          <Field label={S.staffName} value={name} onChange={(e) => setName(e.target.value)} required minLength={2} maxLength={60} />
+          <Button type="submit" disabled={busy}><UserPlus size={18} strokeWidth={1.8} /> {S.add}</Button>
+        </form>
+      )}
+      <ErrorText>{error}</ErrorText>
+    </div>
   );
 }
