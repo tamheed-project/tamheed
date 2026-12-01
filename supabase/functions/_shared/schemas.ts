@@ -49,3 +49,17 @@ export type Summary = z.infer<typeof Summary>;
 export function emptyCaseState(): CaseState {
   return CaseState.parse({});
 }
+
+/** طلبات إدارة الفريق (manage-staff). الطبيب فقط. */
+export const StaffRequest = z.discriminatedUnion("action", [
+  z.object({ action: z.literal("list") }),
+  z.object({
+    action: z.literal("add"),
+    email: z.string().trim().toLowerCase().email().max(254),
+    display_name: z.string().trim().min(2).max(60),
+  }),
+  z.object({ action: z.literal("remove"), user_id: z.string().uuid() }),
+]);
+export type StaffRequest = z.infer<typeof StaffRequest>;
+
+export interface StaffMember { user_id: string; role: "doctor" | "reception"; display_name: string; email: string | null; created_at: string }

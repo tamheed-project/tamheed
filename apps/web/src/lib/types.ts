@@ -52,3 +52,6 @@ export interface Turn {
 }
 
 export interface TranscriptSegment { text: string; uncertain: boolean }
+
+/** يطابق StaffMember في supabase/functions/_shared/schemas.ts */
+export interface StaffMember { user_id: string; role: "doctor" | "reception"; display_name: string; email: string | null; created_at: string }

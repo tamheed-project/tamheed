@@ -16,7 +16,8 @@
     "prompt-lab": "npx -y deno@2 run -A --env-file=supabase/functions/.env scripts/prompt-lab/run.mjs",
     "stt-eval": "node scripts/stt-eval/eval.mjs",
     "test:e2e:phase2": "node scripts/e2e/phase2.mjs",
-    "test:e2e:phase3": "node scripts/e2e/phase3.mjs"
+    "test:e2e:phase3": "node scripts/e2e/phase3.mjs",
+    "test:e2e:phase6": "node scripts/e2e/phase6-team.mjs"
   },
   "devDependencies": {
     "supabase": "^3.4.0"
