@@ -1,0 +1,14 @@
+# استضافة الواجهة على Netlify (netlify.app).
+# السبب: نطاقا Cloudflare (pages.dev و workers.dev) محجوبان لدى مزود الإنترنت في اليمن (2026-12-01).
+# القيم أدناه عامة ومصممة للواجهة (رابط المشروع والمفتاح المنشور publishable)، وليست أسرارًا.
+# التوجيه والرؤوس من apps/web/public/_redirects و _headers (Netlify يقرأهما من مجلد النشر).
+
+[build]
+  command = "npm ci && npm run build"
+  publish = "apps/web/dist"
+
+[build.environment]
+  NODE_VERSION = "22"
+  VITE_SUPABASE_URL = "https://wxsxlodddxaqgyxvyfjx.supabase.co"
+  VITE_SUPABASE_ANON_KEY = "sb_publishable_3WAxukfFrix9NRhHPY7uyA_mflqVd-Y"
+  VITE_PRIVACY_URL = "/privacy"
