@@ -106,6 +106,14 @@ try {
   await turn(l.token, "عندي صداع من يومين");
   const late = await turn(l.token, "امس اغمي علي في البيت");
   check(late.data.status === "emergency", "علامة خطر في إجابة لاحقة توقف المقابلة");
+  const lateEv = await get(`/rest/v1/red_flag_events?appointment_id=eq.${l.appointment_id}&select=turn_seqs`);
+  check(lateEv.length > 0 && lateEv.every((x) => JSON.stringify(x.turn_seqs) === "[2]"),
+    "الحدث يحفظ رقم الإجابة التي أطلقته (t2 لا t1)", JSON.stringify(lateEv));
+  let lateSum = null;
+  for (let i = 0; i < 20 && !lateSum; i++) { lateSum = (await get(`/rest/v1/summaries?appointment_id=eq.${l.appointment_id}&select=content`))[0]; if (!lateSum) await sleep(500); }
+  const flagSources = (lateSum?.content?.red_flags ?? []).flatMap((r) => r.sources);
+  check(flagSources.length > 0 && flagSources.every((s) => s === "t2"),
+    "ملخص القالب ينسب علامة الخطر للإجابة التي أطلقتها", JSON.stringify(lateSum?.content?.red_flags));
 } finally {
   if (clinicId) await admin(`/rest/v1/clinics?id=eq.${clinicId}`, { method: "DELETE" });
   if (user.data?.id) await admin(`/auth/v1/admin/users/${user.data.id}`, { method: "DELETE" });

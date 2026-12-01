@@ -4,6 +4,7 @@ import { ageFrom, loadTurns, type TurnRow } from "./patient.ts";
 import { buildSummaryMessages } from "./prompts/summary.ts";
 import { type CaseState, Summary } from "./schemas.ts";
 import { collectSources, invalidSources } from "./validators.ts";
+import { redFlagSources } from "./redflag-sources.ts";
 
 const tid = (t: TurnRow) => `t${t.seq}`;
 
@@ -35,7 +36,7 @@ export async function generateSummary(appointmentId: string): Promise<void> {
   if (!appt) return;
   const turns = await loadTurns(appointmentId);
   const { data: cs } = await db.from("case_states").select("state").eq("appointment_id", appointmentId).maybeSingle();
-  const { data: events } = await db.from("red_flag_events").select("detail, source").eq("appointment_id", appointmentId);
+  const { data: events } = await db.from("red_flag_events").select("detail, source, turn_seqs").eq("appointment_id", appointmentId).order("id");
   const valid = new Set(turns.filter((t) => t.answer_text).map(tid));
 
   const ai = await callJson({
@@ -52,8 +53,7 @@ export async function generateSummary(appointmentId: string): Promise<void> {
     },
   });
 
-  const content = ai?.value ?? templateSummary(turns,
-    (events ?? []).map((e) => ({ text: e.detail ?? "علامة خطر", sources: [...valid].slice(0, 1) })));
+  const content = ai?.value ?? templateSummary(turns, redFlagSources(events ?? [], turns));
   await db.from("summaries").upsert({
     appointment_id: appointmentId,
     content,

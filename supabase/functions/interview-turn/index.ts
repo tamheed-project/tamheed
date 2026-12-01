@@ -57,7 +57,13 @@ serve(async (req) => {
   // 1) علامات الخطر بالقواعد (قبل أي ذكاء)
   const { data: rules } = await db.from("red_flag_rules").select("id, label, patient_message, groups, tags_all, enabled").eq("clinic_id", appt.clinic_id);
   const ruleHits = evaluateRedFlags((rules ?? []) as RedFlagRule[], answered.map((t) => t.answer_text!), caseState.symptom_tags);
-  if (ruleHits.length) return await emergency(appt.id, appt.clinic_id, ruleHits.map((h) => ({ rule_id: h.rule_id, detail: h.label })), ruleHits[0].patient_message);
+  // مصدر التنبيه: الإجابات التي طابقت القاعدة، وإلا آخر إجابة (هي التي أدت للتقييم).
+  const lastSeq = answered.at(-1)?.seq;
+  const seqsOf = (idx: number[]) => {
+    const s = idx.map((i) => answered[i]?.seq).filter((x): x is number => typeof x === "number");
+    return s.length ? s : lastSeq ? [lastSeq] : [];
+  };
+  if (ruleHits.length) return await emergency(appt.id, appt.clinic_id, ruleHits.map((h) => ({ rule_id: h.rule_id, detail: h.label, turn_seqs: seqsOf(h.answer_indexes) })), ruleHits[0].patient_message);
 
   // 2) هل نحن في مرحلة الأسئلة الإلزامية؟
   const { data: mandatory } = await db.from("mandatory_questions").select("field, question_text, options, position").eq("clinic_id", appt.clinic_id).eq("enabled", true).order("position");
@@ -113,11 +119,11 @@ serve(async (req) => {
       completeness = ai.value.completeness;
       await db.from("case_states").upsert({ appointment_id: appt.id, state: caseState, completeness, updated_at: new Date().toISOString() });
       if (ai.value.ai_red_flag) {
-        return await emergency(appt.id, appt.clinic_id, [{ rule_id: null, detail: ai.value.ai_red_flag.reason }], null, "ai");
+        return await emergency(appt.id, appt.clinic_id, [{ rule_id: null, detail: ai.value.ai_red_flag.reason, turn_seqs: seqsOf([]) }], null, "ai");
       }
       // وسوم جديدة قد تُطلق قاعدة بالوسوم
       const tagHits = evaluateRedFlags((rules ?? []) as RedFlagRule[], [], caseState.symptom_tags);
-      if (tagHits.length) return await emergency(appt.id, appt.clinic_id, tagHits.map((h) => ({ rule_id: h.rule_id, detail: h.label })), tagHits[0].patient_message);
+      if (tagHits.length) return await emergency(appt.id, appt.clinic_id, tagHits.map((h) => ({ rule_id: h.rule_id, detail: h.label, turn_seqs: seqsOf([]) })), tagHits[0].patient_message);
       if (!ai.value.stop && ai.value.next_question) {
         const q = ai.value.next_question;
         next = { kind: "generated", field: q.target_field, text: q.text, options: cleanOptions(q.options), model: ai.model };
@@ -165,9 +171,9 @@ serve(async (req) => {
   return json({ status: "in_progress", question: publicQuestion(inserted as TurnRow), completeness: completeness ?? undefined, suggest_finish: suggestFinish });
 });
 
-async function emergency(appointmentId: string, clinicId: string, events: { rule_id: string | null; detail: string }[], message: string | null, source: "rule" | "ai" = "rule") {
+async function emergency(appointmentId: string, clinicId: string, events: { rule_id: string | null; detail: string; turn_seqs: number[] }[], message: string | null, source: "rule" | "ai" = "rule") {
   const db = serviceClient();
-  await db.from("red_flag_events").insert(events.map((e) => ({ appointment_id: appointmentId, rule_id: e.rule_id, source, detail: e.detail })));
+  await db.from("red_flag_events").insert(events.map((e) => ({ appointment_id: appointmentId, rule_id: e.rule_id, source, detail: e.detail, turn_seqs: e.turn_seqs })));
   await db.from("appointments").update({ status: "emergency" }).eq("id", appointmentId);
   const { data: clinic } = await db.from("clinics").select("emergency_phone, phone").eq("id", clinicId).single();
   logEvent("red_flag", { appointment: appointmentId, source, count: events.length });
