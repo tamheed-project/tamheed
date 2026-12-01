@@ -62,6 +62,19 @@
 - اختبار RLS صار 60 فحصًا (المريض والطبيب لا يستدعيان `verify_birth_year` مباشرة).
 - `.claude/launch.json`: `web` على 5174 (السحابة) و`web-local` على 5175 (القاعدة المحلية).
 
+## المرحلة 7: مراجعة تنبيهات Supabase (2026-12-01، الفرع `claude/phase-7-ops`)
+
+- **الأداء (أُصلح بترحيل `20261201000700_advisor_fixes.sql`):**
+  - 8 فهارس للمفاتيح الأجنبية، منها `red_flag_events(appointment_id)` المهم للحذف اليومي المتتابع.
+  - `audit_staff_insert` صار `(select auth.uid())` فيُحسب مرة لكل استعلام.
+  - `staff_doctor_write` (FOR ALL) قُسمت إلى insert/update/delete بنفس الشرط، فلم تعد تكرر `staff_read` في القراءة.
+  - `staff_clinic_idx` «غير مستخدم» تُرك عمدًا (القاعدة جديدة).
+- **الأمان:**
+  - دوال `SECURITY DEFINER` الست قابلة للاستدعاء من المستخدم المسجّل **عن قصد** (سُجّل في `docs/DECISIONS.md`).
+  - **Leaked Password Protection معطّل:** إعداد في لوحة Supabase (Authentication → Policies/Passwords)، **على المالك**، وقد يحتاج خطة مدفوعة.
+- **تحقق محليًا:** `db reset` نظيف، RLS 73/73، `test:e2e:phase2` 18/18، `phase3` 35/35، `phase6` 19/19.
+- **لم يُطبَّق على السحابة بعد.**
+
 ## المرحلة 6: الفريق (2026-12-01، الفرع `claude/phase-6-team`)
 
 - **دالة جديدة `manage-staff`** (`verify_jwt = true`): الطبيب فقط، ودوره يُقرأ من `staff` لا من الطلب. المدخلات بـ Zod (`StaffRequest` في `_shared/schemas.ts`).
