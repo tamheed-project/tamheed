@@ -82,7 +82,7 @@
 ## المرحلة 7 — الأمان والتشغيل
 
 - [ ] تفعيل `.github/workflows/backup.yml` (pg_dump مشفّر بـ age إلى Cloudflare R2) وتجربة استرجاع فعلية.
-- [ ] جدولة `purge_expired_interviews()` يوميًا (Supabase Cron / pg_cron). (2026-12-01: ترحيل `20261201000500_schedule_purge.sql`، 00:30 UTC، مُختبر محليًا؛ لم يُطبَّق على السحابة بعد)
+- [ ] جدولة `purge_expired_interviews()` يوميًا (Supabase Cron / pg_cron). (2026-12-01: ترحيل `20261201000500_schedule_purge.sql`، 00:30 UTC، مُختبر محليًا ومطبَّق على السحابة؛ يبقى التأكد من أول تشغيل)
 - [ ] مراجعة تنبيهات الأمان والأداء في لوحة Supabase.
 - [x] نشر الواجهة على Cloudflare مع `ALLOWED_ORIGIN` صحيح. (2026-12-01: https://tamheed.pages.dev، نشر تلقائي من GitHub)
 - [ ] صفحة الخصوصية بالعربية. (نص مبدئي في `pages/public/Privacy.tsx`، ينتظر مراجعة الطبيب)
