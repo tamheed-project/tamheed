@@ -1,10 +1,12 @@
-import { ArrowRight, PenLine, Printer, Quote, RefreshCw, ShieldCheck, Sparkles, Star, TriangleAlert } from "lucide-react";
+import { ArrowRight, PenLine, Printer, Quote, RefreshCw, RotateCcw, Save, ShieldCheck, Sparkles, Star, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useState } from "react";
 import { Link, useOutletContext, useParams } from "react-router";
 import { StatusBadge } from "../../components/StatusBadge";
-import { Button, Card } from "../../components/ui";
+import { Button, Card, ErrorText } from "../../components/ui";
 import { ar } from "../../i18n/ar";
 import { supabase } from "../../lib/supabase";
+import { logAudit } from "../../lib/audit";
+import { cleanEditedSummary } from "../../lib/summaryEdit";
 import type { Appointment, Summary, SummaryLine, Turn } from "../../lib/types";
 import type { ClinicContext } from "./ClinicLayout";
 
@@ -18,6 +20,9 @@ export function SummaryPage() {
   const [summary, setSummary] = useState<SummaryRow | null>();
   const [flags, setFlags] = useState<{ detail: string | null; source: string }[]>([]);
   const [highlight, setHighlight] = useState<string[]>([]);
+  const [draft, setDraft] = useState<Summary | null>(null);
+  const [editError, setEditError] = useState<string>();
+  const [saving, setSaving] = useState(false);
 
   const load = useCallback(async () => {
     const [a, t, s, f] = await Promise.all([
@@ -34,7 +39,7 @@ export function SummaryPage() {
 
   useEffect(() => {
     void load();
-    void supabase.from("audit_log").insert({ clinic_id: staff.clinic_id, actor: staff.user_id, action: "view_summary", target: id });
+    void logAudit(staff.clinic_id, staff.user_id, "view_summary", id);
   }, [load, id, staff]);
 
   async function approve() {
@@ -43,6 +48,31 @@ export function SummaryPage() {
   }
   async function rate(n: number) {
     await supabase.from("summaries").update({ doctor_rating: n }).eq("appointment_id", id);
+    void load();
+  }
+  function startEdit() {
+    const current = summary?.edited_content ?? summary?.content;
+    if (!current) return;
+    setEditError(undefined);
+    setDraft(structuredClone(current));
+  }
+  async function saveEdit() {
+    if (!draft || !summary) return;
+    const valid = new Set(turns.filter((t) => t.answer_text).map((t) => `t${t.seq}`));
+    const r = cleanEditedSummary(draft, summary.content, valid);
+    if (!r.ok) { setEditError(r.reason === "empty_complaint" ? ar.clinic.editEmptyComplaint : ar.clinic.editBadSources); return; }
+    setSaving(true);
+    const { error } = await supabase.from("summaries").update({ edited_content: r.summary, updated_at: new Date().toISOString() }).eq("appointment_id", id);
+    setSaving(false);
+    if (error) { setEditError(ar.clinic.editFailed); return; }
+    void logAudit(staff.clinic_id, staff.user_id, "edit_summary", id);
+    setDraft(null);
+    void load();
+  }
+  async function restoreOriginal() {
+    if (!window.confirm(ar.clinic.restoreConfirm)) return;
+    await supabase.from("summaries").update({ edited_content: null, updated_at: new Date().toISOString() }).eq("appointment_id", id);
+    void logAudit(staff.clinic_id, staff.user_id, "restore_summary", id);
     void load();
   }
   async function regenerate() {
@@ -75,17 +105,31 @@ export function SummaryPage() {
             <h2 className="text-lg font-semibold">{ar.clinic.summary}</h2>
             {summary?.status === "approved"
               ? <span className="inline-flex items-center gap-1 text-success"><ShieldCheck size={18} strokeWidth={1.8} /> {ar.clinic.approved}</span>
-              : <span className="inline-flex items-center gap-1 text-sm text-ai"><Sparkles size={16} strokeWidth={1.8} /> {ar.clinic.aiDraft}</span>}
+              : summary?.edited_content
+                ? <span className="inline-flex items-center gap-1 text-sm text-primary"><PenLine size={16} strokeWidth={1.8} /> {ar.clinic.edited}</span>
+                : <span className="inline-flex items-center gap-1 text-sm text-ai"><Sparkles size={16} strokeWidth={1.8} /> {ar.clinic.aiDraft}</span>}
           </div>
           {!content && <p className="mt-4 text-muted">{summary === null ? "لم يُولَّد الملخص بعد." : "…"}</p>}
-          {content && <SummaryView s={content} onSource={setHighlight} />}
-          <div className="no-print mt-6 flex flex-wrap gap-2">
+          {content && !draft && <SummaryView s={content} onSource={setHighlight} />}
+          {draft && (
+            <>
+              <p className="no-print mt-3 text-sm text-muted">{ar.clinic.editHint}</p>
+              <SummaryEditor s={draft} onChange={setDraft} onSource={setHighlight} />
+              <ErrorText>{editError}</ErrorText>
+              <div className="no-print mt-6 flex flex-wrap gap-2">
+                <Button onClick={saveEdit} disabled={saving}><Save size={18} strokeWidth={1.8} /> {ar.clinic.saveEdit}</Button>
+                <Button variant="ghost" onClick={() => setDraft(null)}><X size={18} strokeWidth={1.8} /> {ar.clinic.cancel}</Button>
+              </div>
+            </>
+          )}
+          {!draft && <div className="no-print mt-6 flex flex-wrap gap-2">
             {summary?.status !== "approved" && <Button onClick={approve}><ShieldCheck size={18} strokeWidth={1.8} /> {ar.clinic.approve}</Button>}
             <Button variant="secondary" onClick={() => window.print()}><Printer size={18} strokeWidth={1.8} /> {ar.clinic.print}</Button>
             {summary?.status !== "approved" && <Button variant="ghost" onClick={regenerate}><RefreshCw size={18} strokeWidth={1.8} /> {ar.clinic.regenerate}</Button>}
-            <Button variant="ghost" disabled title="المرحلة 6"><PenLine size={18} strokeWidth={1.8} /> تعديل</Button>
-          </div>
-          {summary && (
+            {summary?.status !== "approved" && content && <Button variant="ghost" onClick={startEdit}><PenLine size={18} strokeWidth={1.8} /> {ar.clinic.edit}</Button>}
+            {summary?.status !== "approved" && summary?.edited_content && <Button variant="ghost" onClick={restoreOriginal}><RotateCcw size={18} strokeWidth={1.8} /> {ar.clinic.restoreOriginal}</Button>}
+          </div>}
+          {summary && !draft && (
             <div className="no-print mt-4 flex items-center gap-1 text-sm text-muted">
               {ar.clinic.rating}:
               {[1, 2, 3, 4, 5].map((n) => (
@@ -146,6 +190,65 @@ function SummaryView({ s, onSource }: { s: Summary; onSource: (ids: string[]) =>
       <Section title={L.chronic_conditions} lines={[s.chronic_conditions]} />
       <Section title={L.unclear} lines={s.unclear} tone="text-warning" />
       <Section title={L.patient_concern} lines={[s.patient_concern]} />
+    </div>
+  );
+}
+
+type ListKey = "history" | "unclear" | "red_flags";
+type SingleKey = "chief_complaint" | "medications" | "allergies" | "chronic_conditions" | "patient_concern";
+
+/** سطر في المحرر: النص قابل للتعديل، والمصادر ثابتة معه. */
+function EditRow({ l, onText, onSource, danger }: { l: SummaryLine; onText: (text: string) => void; onSource: (ids: string[]) => void; danger?: boolean }) {
+  return (
+    <div className="flex items-start gap-2">
+      <textarea
+        value={l.text} rows={Math.max(1, Math.ceil(l.text.length / 70))}
+        onChange={(e) => onText(e.target.value)}
+        className={`min-h-12 w-full rounded-xl border border-line bg-white px-3 py-2 leading-relaxed outline-none focus:border-primary ${danger ? "text-danger" : ""}`}
+      />
+      <div className="flex shrink-0 flex-wrap gap-0.5 pt-2">
+        {l.sources.map((src) => (
+          <button key={src} type="button" className="rounded bg-mint px-1.5 text-xs text-primary" onClick={() => {
+            onSource(l.sources);
+            document.getElementById(src)?.scrollIntoView({ behavior: "smooth", block: "center" });
+          }}>{src}</button>
+        ))}
+      </div>
+    </div>
+  );
+}
+
+/** محرر الملخص بنفس ترتيب العرض. */
+function SummaryEditor({ s, onChange, onSource }: { s: Summary; onChange: (s: Summary) => void; onSource: (ids: string[]) => void }) {
+  const L = ar.summary;
+  const list = (title: string, k: ListKey, tone?: string) => s[k].length > 0 && (
+    <section key={k} className="mt-4 space-y-2">
+      <h3 className={`text-sm font-semibold ${tone ?? "text-muted"}`}>{title}</h3>
+      {s[k].map((l, i) => (
+        <EditRow key={i} l={l} danger={k === "red_flags"} onSource={onSource}
+          onText={(text) => onChange({ ...s, [k]: s[k].map((x, j) => (j === i ? { ...x, text } : x)) })} />
+      ))}
+    </section>
+  );
+  const single = (title: string, k: SingleKey) => {
+    const l = s[k];
+    return l && (
+      <section key={k} className="mt-4 space-y-2">
+        <h3 className="text-sm font-semibold text-muted">{title}</h3>
+        <EditRow l={l} onSource={onSource} onText={(text) => onChange({ ...s, [k]: { ...l, text } })} />
+      </section>
+    );
+  };
+  return (
+    <div>
+      {single(L.chief_complaint, "chief_complaint")}
+      {list(L.red_flags, "red_flags", "text-danger")}
+      {list(L.history, "history")}
+      {single(L.medications, "medications")}
+      {single(L.allergies, "allergies")}
+      {single(L.chronic_conditions, "chronic_conditions")}
+      {list(L.unclear, "unclear", "text-warning")}
+      {single(L.patient_concern, "patient_concern")}
     </div>
   );
 }
