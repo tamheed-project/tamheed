@@ -142,5 +142,14 @@ select throws_ok(
   'P0001', 'not staff', 'مستخدم بلا عيادة لا ينشئ موعدًا');
 reset role;
 
+-- ───────── 5) الحذف التلقائي مجدول يوميًا (المرحلة 7) ─────────
+select is(
+  (select count(*)::int from cron.job
+    where jobname = 'purge-expired-interviews'
+      and schedule = '30 0 * * *'
+      and command like '%public.purge_expired_interviews()%'
+      and active),
+  1, 'الحذف التلقائي مجدول يوميًا ومفعّل');
+
 select * from finish();
 rollback;
