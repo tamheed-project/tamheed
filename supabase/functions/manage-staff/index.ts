@@ -40,7 +40,11 @@ serve(async (req) => {
 
   if (body.action === "add") {
     const password = generateTempPassword();
-    const { data: created, error } = await db.auth.admin.createUser({ email: body.email, password, email_confirm: true });
+    const { data: created, error } = await db.auth.admin.createUser({
+      email: body.email, password, email_confirm: true,
+      // الواجهة تطلب تغيير الكلمة المؤقتة عند أول دخول (تنبيه للواجهة، لا ضابط أمني).
+      user_metadata: { must_change_password: true },
+    });
     if (error || !created.user) {
       // البريد مستخدم: لا نربط حسابًا موجودًا بالعيادة (قد يكون من عيادة أخرى).
       const taken = error?.status === 422 || /already|exists|registered/i.test(error?.message ?? "");

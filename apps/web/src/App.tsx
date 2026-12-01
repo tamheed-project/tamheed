@@ -1,4 +1,5 @@
 import { BrowserRouter, Navigate, Route, Routes } from "react-router";
+import { ChangePassword } from "./pages/clinic/ChangePassword";
 import { ClinicLayout } from "./pages/clinic/ClinicLayout";
 import { Login } from "./pages/clinic/Login";
 import { Settings } from "./pages/clinic/Settings";
@@ -20,6 +21,7 @@ export function App() {
           <Route index element={<Today />} />
           <Route path="a/:id" element={<SummaryPage />} />
           <Route path="settings" element={<Settings />} />
+          <Route path="password" element={<ChangePassword />} />
         </Route>
         <Route path="*" element={<Navigate to="/clinic" replace />} />
       </Routes>
