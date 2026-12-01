@@ -65,6 +65,8 @@ try {
   check(added.data.email === recEmail, "البريد يُحفظ بأحرف صغيرة");
   const row = (await admin(`/rest/v1/staff?user_id=eq.${added.data.user_id}&select=clinic_id,role`, { method: "GET" })).data[0];
   check(row?.clinic_id === a.clinic && row?.role === "reception", "الموظف في عيادة الطبيب بدور استقبال");
+  const recUser = (await admin(`/auth/v1/admin/users/${added.data.user_id}`, { method: "GET" })).data;
+  check(recUser?.user_metadata?.must_change_password === true, "الحساب الجديد مُعلَّم لتغيير كلمة المرور المؤقتة");
 
   console.log("\nموظف الاستقبال");
   const recJwt = await signIn(recEmail, added.data.temp_password);
