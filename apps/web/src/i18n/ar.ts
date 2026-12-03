@@ -12,6 +12,7 @@ export const ar = {
     typeHere: "اكتب هنا…",
     next: "التالي",
     finish: "انتهيت",
+    recapHint: "إذا في شي غلط، أو تذكّرت شي نسيته، اكتبه هنا.",
     finishHint: "إذا ما عندك معلومات أكثر، اضغط «انتهيت» وسنكمل بأسئلة قليلة أخيرة.",
     record: "سجّل بصوتك",
     stop: "إيقاف",
@@ -27,6 +28,7 @@ export const ar = {
     call: "اتصال",
     voiceFailed: "تعذّر التسجيل. اكتب إجابتك من فضلك.",
     offline: "لا يوجد اتصال. إجابتك محفوظة وستُرسل عند عودة الإنترنت.",
+    resumeError: "تعذّر عرض السؤال التالي. أعد فتح الرابط لمتابعة المقابلة.",
   },
   clinic: {
     login: "دخول العيادة",
@@ -163,6 +165,11 @@ export const ar = {
     red_flags: "علامات خطر",
     unclear: "يحتاج توضيحًا",
     patient_concern: "ما يقلق المريض",
+    not_covered: "لم يُسأل عنه",
+    notCoveredHint: "في خطة الأسئلة ولم يُجب عنه. غياب الذكر لا يعني عدم وجوده.",
+    status_denied: "نفاه",
+    status_unknown: "لا يعرف",
+    origin_system: "استنتاج النظام",
   },
   whatsappMessage: (name: string, clinic: string, link: string) =>
     `مرحبًا ${name}، هذا رابط أسئلة قصيرة قبل موعدك في ${clinic}. تقدر تجاوب بالكتابة أو بصوتك: ${link}`,

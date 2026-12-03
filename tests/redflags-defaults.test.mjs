@@ -49,6 +49,21 @@ test("default rules ignore explicit negation and benign mentions", () => {
   for (const a of MUST_NOT_FIRE) assert.deepEqual(fired(...a), [], `should not fire: ${a.join(" | ")}`);
 });
 
+test("the sudden-headache rule ignores an immediately negated dialect phrase", () => {
+  assert.deepEqual(fired("عندي وجع راس خفيف من الصبح، ما هو صداع فجأة، بدأ بالتدريج وأنا أقرأ."), []);
+  assert.deepEqual(fired("هذا وجع خفيف وما هو صداع فجأة."), []);
+});
+
+test("the sudden-headache rule still fires across explicit boundaries and on later affirmation", () => {
+  const label = DEFAULT_RED_FLAG_RULES[6].label;
+  for (const boundary of ["؟ ", "، ", "؛ ", ". ", "\n"]) {
+    assert.ok(fired(`ما هو${boundary}صداع فجأة من ساعة.`).includes(label), boundary);
+  }
+  assert.ok(fired("ما هو صداع فجأة، لكن بعده جاني صداع فجأة.").includes(label));
+  assert.ok(fired("ما هو صداع فجأة ولكن اليوم جاني صداع فجأة.").includes(label));
+  assert.ok(fired("جاني صداع، فجأة.").includes(label));
+});
+
 test("migration carries exactly the same default rules", () => {
   const sql = readFileSync(new URL("../supabase/migrations/20261201000300_red_flags_v2.sql", import.meta.url), "utf8");
   const json = sql.match(/\$rules\$([\s\S]*?)\$rules\$/)[1];

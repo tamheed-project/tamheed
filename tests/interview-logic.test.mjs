@@ -34,3 +34,42 @@ test("remainingPlan and checkPlan", () => {
   assert.match(checkPlan({ stop: false, next_question: { target_field: "x" } }, plan, ["severity", "course"]), /no remaining items/);
   assert.equal(checkPlan({ stop: true, next_question: null }, plan, []), null);
 });
+
+import { aiPhaseActive, closingStep, isConfirmation, wantsWhyNow } from "../supabase/functions/_shared/interview-logic.ts";
+
+const T = (kind, field, answer = "x") => ({ kind, field, answer });
+
+test("isConfirmation accepts short confirmations only", () => {
+  for (const a of ["صحيح", "صح", "ايوه", "نعم", "تمام", "صحيح والله"]) assert.ok(isConfirmation(a), a);
+  for (const a of ["صحيح بس الألم من أسبوع مش 3 أيام", "لا", "", null]) assert.ok(!isConfirmation(a), String(a));
+});
+
+test("flow: why_now right after the description, once", () => {
+  assert.ok(wantsWhyNow([T("free_description", "chief_complaint")], false));
+  assert.ok(!wantsWhyNow([T("free_description", "chief_complaint")], true), "finish skips it");
+  assert.ok(!wantsWhyNow([T("free_description", "chief_complaint", null)], false), "not before the description is answered");
+  assert.ok(!wantsWhyNow([T("free_description", "chief_complaint"), T("system", "why_now")], false));
+});
+
+test("flow: recap once, correction reopens AI, then concern, then mandatory", () => {
+  const base = [T("free_description", "chief_complaint"), T("system", "why_now"), T("generated", "severity")];
+  assert.ok(aiPhaseActive(base, false));
+  assert.equal(closingStep(base, false, true), "recap");
+  assert.equal(closingStep(base, false, false), "concern", "no recap when there is nothing to show");
+
+  const confirmed = [...base, T("recap", "recap", "صحيح")];
+  assert.ok(!aiPhaseActive(confirmed, false));
+  assert.equal(closingStep(confirmed, false, true), "concern");
+
+  const corrected = [...base, T("recap", "recap", "الألم من أسبوع مش من 3 أيام")];
+  assert.ok(aiPhaseActive(corrected, false), "a correction gets one more AI pass");
+  assert.equal(closingStep(corrected, false, true), "concern", "recap is never shown twice");
+
+  const withConcern = [...confirmed, T("system", "concern")];
+  assert.ok(!aiPhaseActive(withConcern, false));
+  assert.equal(closingStep(withConcern, false, true), null);
+
+  assert.ok(!aiPhaseActive(base, true));
+  assert.equal(closingStep(base, true, true), null, "finish goes straight to mandatory questions");
+  assert.equal(closingStep([...base, T("mandatory", "medications")], false, true), null);
+});

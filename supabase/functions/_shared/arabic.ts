@@ -1,6 +1,7 @@
 // تطبيع النص العربي للمطابقة: لا يُستخدم للعرض.
 const DIACRITICS = /[ؐ-ًؚ-ٰٟۖ-ۭ]/g;
 const TATWEEL = /ـ/g;
+const CLAUSE_BOUNDARY = "\u0000";
 
 export function normalizeArabic(input: string): string {
   return input
@@ -21,6 +22,11 @@ export function normalizeArabic(input: string): string {
 export function words(input: string): string[] {
   const n = normalizeArabic(input);
   return n ? n.split(" ") : [];
+}
+
+/** يحفظ حدود الجمل كي لا ينتقل النفي اللهجي إلى العبارة التالية. */
+export function normalizeArabicClauses(input: string): string {
+  return input.split(/[،,؛;.!؟?:…۔\r\n]/u).map(normalizeArabic).filter(Boolean).join(CLAUSE_BOUNDARY);
 }
 
 const escapeRe = (s: string) => s.replace(/[.*+?^${}()|[\]\\]/g, "\\$&");
@@ -51,13 +57,19 @@ const negationRe = new RegExp(
 );
 
 /** مثل containsPhrase، لكن يتجاهل كل ظهور للعبارة مسبوق مباشرة بنفي صريح. */
-export function containsUnnegatedPhrase(normalizedText: string, phrase: string): boolean {
+export function containsUnnegatedPhrase(normalizedText: string, phrase: string, scope?: "clause"): boolean {
   const p = normalizeArabic(phrase);
   if (!p) return false;
-  const re = new RegExp(`(^| )([وفبلك]{0,2})${escapeRe(p)}(?= |$)`, "g");
+  const separator = scope === "clause" ? "[ \\x00]" : " ";
+  const pattern = p.split(" ").map(escapeRe).join(separator);
+  const re = new RegExp(`(^|${separator})([وفبلك]{0,2})${pattern}(?=${separator}|$)`, "g");
   for (const m of normalizedText.matchAll(re)) {
-    const before = normalizedText.slice(0, m.index! + m[1].length).trimEnd();
-    if (!negationRe.test(before)) return true;
+    const before = normalizedText.slice(0, m.index! + m[1].length);
+    if (negationRe.test(before.replaceAll(CLAUSE_BOUNDARY, " ").trimEnd())) continue;
+    // «ما هو» نفي فقط إذا اتصل بالعبارة ولم تفصل بينهما جملة أو وقفة مكتوبة.
+    if (scope === "clause" && !m[0].slice(m[1].length).includes(CLAUSE_BOUNDARY) &&
+      /(^| )و?ما هو$/.test(before.slice(before.lastIndexOf(CLAUSE_BOUNDARY) + 1).trimEnd())) continue;
+    return true;
   }
   return false;
 }

@@ -55,7 +55,9 @@ export async function loadTurns(appointmentId: string): Promise<TurnRow[]> {
 
 /** شكل السؤال الذي يُرسل للمريض. */
 export function publicQuestion(t: TurnRow) {
-  return { seq: t.seq, kind: t.kind, text: t.question_text, options: t.options, ai: t.kind === "generated" };
+  // الملخص للتأكيد مبني من case_state الذي كتبه الذكاء، فيُعلَّم بنفسجيًا مثل الأسئلة المولّدة.
+  return { seq: t.seq, kind: t.kind, text: t.question_text, options: t.options, ai: t.kind === "generated" || t.kind === "recap" };
 }
 
 export const FIRST_QUESTION = "احكِ لنا بكلامك: ما الذي تشكو منه، ومتى بدأ؟";
+

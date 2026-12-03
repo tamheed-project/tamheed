@@ -1,4 +1,4 @@
-import { containsUnnegatedPhrase, normalizeArabic } from "./arabic.ts";
+import { containsUnnegatedPhrase, normalizeArabicClauses } from "./arabic.ts";
 
 export interface RedFlagRule {
   id: string;
@@ -25,8 +25,8 @@ export function evaluateRedFlags(rules: RedFlagRule[], texts: string[], tags: st
   // كل إجابة تُفحص وحدها (فلا يُلغي «لا» في آخر إجابة عبارةً في أول الإجابة التالية)،
   // والمجموعات المختلفة يمكن أن تتحقق من إجابات مختلفة.
   // يُحفظ موضع كل إجابة الأصلي لنعرف أي إجابة أطلقت القاعدة (مصدر الملخص).
-  const answers = texts.map((t, i) => ({ i, a: normalizeArabic(t) })).filter((x) => x.a);
-  const matchIndexes = (phrase: string) => answers.filter((x) => containsUnnegatedPhrase(x.a, phrase)).map((x) => x.i);
+  const answers = texts.map((t, i) => ({ i, a: normalizeArabicClauses(t) })).filter((x) => x.a);
+  const matchIndexes = (phrase: string) => answers.filter((x) => containsUnnegatedPhrase(x.a, phrase, "clause")).map((x) => x.i);
   const matches = (phrase: string) => matchIndexes(phrase).length > 0;
   const tagSet = new Set(tags);
   const hits: RedFlagHit[] = [];

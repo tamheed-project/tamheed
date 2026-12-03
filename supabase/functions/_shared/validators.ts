@@ -11,7 +11,7 @@ export const MAX_QUESTION_WORDS = 30;
 export const MAX_QUESTION_CHARS = 200;
 
 export type Rejection =
-  | { ok: false; reason: "empty" | "too_long" | "banned_phrase" | "repeat" | "repeat_field"; detail?: string }
+  | { ok: false; reason: "empty" | "too_long" | "banned_phrase" | "repeat" | "repeat_field" | "multiple_questions" | "forced_choice"; detail?: string }
   | { ok: true };
 
 export function findBannedPhrase(text: string): string | null {
@@ -48,7 +48,8 @@ export function validateQuestion(text: string, previous: string[]): Rejection {
 
 /** توحيد مفتاح الحقل للمقارنة: severity و Severity و "pain severity" واحد. */
 export function normalizeFieldKey(field: string | null | undefined): string {
-  return (field ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  const key = (field ?? "").trim().toLowerCase().replace(/[\s-]+/g, "_");
+  return key === "tried" ? "tried_treatment" : key;
 }
 
 /**
@@ -63,8 +64,12 @@ export function validateNextQuestion(
 ): Rejection {
   const v = validateQuestion(q.text, previous.map((p) => p.question));
   if (!v.ok) return v;
+  if (/[؟?][^\p{L}\p{N}]*[\p{L}\p{N}]/u.test(q.text)) return { ok: false, reason: "multiple_questions" };
   const f = normalizeFieldKey(q.target_field);
   if (!f) return { ok: false, reason: "repeat_field", detail: "target_field is empty" };
+  if (!isScreeningField(f) && /^هل .+ (?:ام|او|ولا) .+/.test(normalizeArabic(q.text))) {
+    return { ok: false, reason: "forced_choice" };
+  }
   const asked = new Set(previous.map((p) => normalizeFieldKey(p.field)).filter(Boolean));
   if (asked.has(f)) return { ok: false, reason: "repeat_field", detail: f };
   if (reservedFields.map(normalizeFieldKey).includes(f)) return { ok: false, reason: "repeat_field", detail: `${f} is asked by the system` };
@@ -90,6 +95,16 @@ export function cleanOptions(options: unknown): string[] {
     if (out.length === 6) break;
   }
   return out;
+}
+
+/** المتابعة العادية مفتوحة. خيارات الفحص تُعرض بعد فحص النص. */
+export function interviewQuestionOptions(question: { target_field: string; options: unknown }): string[] {
+  if (!isScreeningField(question.target_field)) return [];
+  return cleanOptions(question.options).filter((option) => validateQuestion(option, []).ok);
+}
+
+export function isScreeningField(field: string): boolean {
+  return /^(?:danger_signs(?:_|$)|pregnancy$)/.test(normalizeFieldKey(field));
 }
 
 /** يرجع قائمة المصادر غير الموجودة (مثل t9 وليس عندنا إلا t1..t5). */

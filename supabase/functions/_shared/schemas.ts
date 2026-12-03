@@ -2,10 +2,28 @@ import { z } from "npm:zod@3";
 
 export const Sourced = z.object({ value: z.string(), sources: z.array(z.string()).min(1) });
 
+/**
+ * حالة المعلومة: ما قاله المريض من نفسه (reported)، أو أكّده حين سُئل (confirmed)، أو نفاه صراحة (denied)،
+ * أو قال لا أعرف (unknown). ما لم يُسأل لا يُكتب هنا أبدًا: غياب الذكر ليس نفيًا.
+ */
+export const FindingStatus = z.enum(["reported", "confirmed", "denied", "unknown"]);
+/** مصدر الصياغة: كلام المريض (patient) أو استنتاج/تحويل من النظام (system). */
+export const FindingOrigin = z.enum(["patient", "system"]);
+
+export const Finding = z.object({
+  key: z.string(),
+  label: z.string(),
+  value: z.string(),
+  sources: z.array(z.string()).min(1),
+  status: FindingStatus.default("reported"),
+  origin: FindingOrigin.default("patient"),
+});
+export type Finding = z.infer<typeof Finding>;
+
 export const CaseState = z.object({
   chief_complaint: Sourced.nullable().default(null),
   onset: Sourced.nullable().default(null),
-  fields: z.array(z.object({ key: z.string(), label: z.string(), value: z.string(), sources: z.array(z.string()).min(1) })).default([]),
+  fields: z.array(Finding).default([]),
   medications: Sourced.nullable().default(null),
   allergies: Sourced.nullable().default(null),
   chronic_conditions: Sourced.nullable().default(null),
@@ -32,7 +50,14 @@ export const TurnResult = z.object({
 });
 export type TurnResult = z.infer<typeof TurnResult>;
 
-const Line = z.object({ text: z.string(), sources: z.array(z.string()).min(1) });
+const Line = z.object({
+  text: z.string(),
+  sources: z.array(z.string()).min(1),
+  /** اختياري: denied للنفي الصريح، unknown لـ«لا أعرف». */
+  status: FindingStatus.optional(),
+  /** اختياري: system إذا كانت الصياغة استنتاجًا من النظام لا كلام المريض. */
+  origin: FindingOrigin.optional(),
+});
 
 export const Summary = z.object({
   chief_complaint: Line,
@@ -43,6 +68,8 @@ export const Summary = z.object({
   red_flags: z.array(Line),
   unclear: z.array(Line),
   patient_concern: Line.nullable(),
+  /** بنود الخطة التي لم تُغطَّ (لم يُسأل عنها أو لم تُجب). يحسبها الخادم، لا الذكاء. */
+  not_covered: z.array(z.string()).optional(),
 });
 export type Summary = z.infer<typeof Summary>;
 

@@ -3,7 +3,7 @@ export type InterviewStatus = "not_started" | "in_progress" | "completed" | "eme
 
 export interface PublicQuestion {
   seq: number;
-  kind: "free_description" | "generated" | "mandatory" | "fallback" | "clarification";
+  kind: "free_description" | "generated" | "mandatory" | "fallback" | "clarification" | "system" | "recap";
   text: string;
   options: string[];
   ai: boolean;
@@ -21,7 +21,9 @@ export interface SessionResponse {
   message?: string;
 }
 
-export interface SummaryLine { text: string; sources: string[] }
+/** denied = نفاه المريض صراحة، unknown = قال لا أعرف (يطابق FindingStatus في schemas.ts). */
+export type FindingStatus = "reported" | "confirmed" | "denied" | "unknown";
+export interface SummaryLine { text: string; sources: string[]; status?: FindingStatus; origin?: "patient" | "system" }
 export interface Summary {
   chief_complaint: SummaryLine;
   history: SummaryLine[];
@@ -31,6 +33,8 @@ export interface Summary {
   red_flags: SummaryLine[];
   unclear: SummaryLine[];
   patient_concern: SummaryLine | null;
+  /** بنود الخطة التي لم يُسأل عنها (يحسبها الخادم). */
+  not_covered?: string[];
 }
 
 export interface Appointment {

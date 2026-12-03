@@ -162,6 +162,9 @@ function SummaryView({ s, onSource }: { s: Summary; onSource: (ids: string[]) =>
   const Line = ({ l }: { l: SummaryLine }) => (
     <li className="leading-relaxed">
       {l.text}{" "}
+      {l.status === "denied" && <Tag className="bg-line text-muted">{L.status_denied}</Tag>}
+      {l.status === "unknown" && <Tag className="bg-line text-muted">{L.status_unknown}</Tag>}
+      {l.origin === "system" && <Tag className="bg-ai/10 text-ai">{L.origin_system}</Tag>}
       {l.sources.map((src) => (
         <button key={src} className="no-print mx-0.5 rounded bg-mint px-1.5 text-xs text-primary" onClick={() => {
           onSource(l.sources);
@@ -190,8 +193,19 @@ function SummaryView({ s, onSource }: { s: Summary; onSource: (ids: string[]) =>
       <Section title={L.chronic_conditions} lines={[s.chronic_conditions]} />
       <Section title={L.unclear} lines={s.unclear} tone="text-warning" />
       <Section title={L.patient_concern} lines={[s.patient_concern]} />
+      {!!s.not_covered?.length && (
+        <section className="mt-4">
+          <h3 className="text-sm font-semibold text-muted">{L.not_covered}</h3>
+          <p className="text-xs text-muted">{L.notCoveredHint}</p>
+          <ul className="mt-1 list-disc space-y-1 ps-5 text-muted">{s.not_covered.map((x) => <li key={x}>{x}</li>)}</ul>
+        </section>
+      )}
     </div>
   );
+}
+
+function Tag({ className, children }: { className: string; children: string }) {
+  return <span className={`mx-0.5 rounded px-1.5 text-xs ${className}`}>{children}</span>;
 }
 
 type ListKey = "history" | "unclear" | "red_flags";

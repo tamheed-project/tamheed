@@ -28,7 +28,10 @@ export function PatientFlow() {
   useEffect(() => {
     patientApi.open(token)
       .then(async (r) => {
-        if (r.verified) apply(await patientApi.verify(token, 0));
+        if (r.verified) {
+          const session = await patientApi.verify(token, 0);
+          apply(session.status === "in_progress" && !session.question ? await patientApi.answer(token, "", "text") : session);
+        }
         else setStage({ kind: "welcome", clinic: r.clinic_name });
       })
       .catch((e: ApiError) => setStage({ kind: "error", message: e.message }));
@@ -37,7 +40,8 @@ export function PatientFlow() {
 
   function apply(r: SessionResponse) {
     if (r.status === "emergency") setStage({ kind: "emergency", message: r.message ?? ar.patient.emergencyTitle, phone: r.emergency_phone ?? "191" });
-    else if (r.status === "completed" || !r.question) setStage({ kind: "done" });
+    else if (r.status === "completed") setStage({ kind: "done" });
+    else if (!r.question) setStage({ kind: "error", message: t.resumeError });
     else setStage((s) => ({ kind: "question", q: r.question!, completeness: r.completeness ?? (s.kind === "question" ? s.completeness : 5), suggestFinish: r.suggest_finish === true }));
   }
 
@@ -131,6 +135,9 @@ function QuestionScreen(props: {
   const [segments, setSegments] = useState<TranscriptSegment[] | null>(null);
   const [voiceError, setVoiceError] = useState<string>();
   const isFree = q.kind === "free_description";
+  // الملخص للتأكيد: السطر الأول عنوان، والباقي «فهمنا منك» سطرًا سطرًا.
+  const isRecap = q.kind === "recap";
+  const [recapHeader, ...recapLines] = isRecap ? q.text.split("\n") : [q.text];
 
   useEffect(() => {
     try { localStorage.setItem(draftKey(token, q.seq), text); } catch { /* التخزين قد يكون معطلًا */ }
@@ -186,8 +193,14 @@ function QuestionScreen(props: {
             <Sparkles size={14} strokeWidth={1.8} /> {t.aiQuestion}
           </span>
         )}
-        <h1 className="text-2xl font-semibold leading-snug text-ink">{q.text}</h1>
+        <h1 className="text-2xl font-semibold leading-snug text-ink">{isRecap ? recapHeader : q.text}</h1>
+        {isRecap && (
+          <ul className="mt-4 space-y-2 rounded-2xl bg-white p-4 leading-relaxed text-ink">
+            {recapLines.map((l, i) => <li key={i} className="flex gap-2"><CircleCheck size={20} strokeWidth={1.8} className="mt-1 shrink-0 text-primary" />{l}</li>)}
+          </ul>
+        )}
         {isFree && <p className="mt-2 text-base text-muted">{t.describeHint}</p>}
+        {isRecap && <p className="mt-3 text-base text-muted">{t.recapHint}</p>}
       </div>
 
       {q.options.length > 0 && (
