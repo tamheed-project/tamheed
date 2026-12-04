@@ -1,4 +1,4 @@
-import { Check, Copy, FileText, Link as LinkIcon, Plus, RefreshCw, Send, X } from "lucide-react";
+import { Check, Copy, FileText, Link as LinkIcon, Plus, RefreshCw, Send, TriangleAlert, X } from "lucide-react";
 import { useCallback, useEffect, useState, type FormEvent } from "react";
 import { Link, useOutletContext } from "react-router";
 import { StatusBadge } from "../../components/StatusBadge";
@@ -45,7 +45,12 @@ export function Today() {
     return () => clearInterval(timer);
   }, [load]);
 
-  const flags = rows.filter((r) => r.status === "emergency").length;
+  const isReception = staff.role === "reception";
+  const urgentRows = rows.filter((row) => row.status === "emergency");
+  const flags = urgentRows.length;
+  const displayedRows = isReception && flags
+    ? [...urgentRows, ...rows.filter((row) => row.status !== "emergency")]
+    : rows;
 
   return (
     <div className="mx-auto max-w-4xl">
@@ -57,25 +62,35 @@ export function Today() {
         <Button onClick={() => setCreating(true)}><Plus size={20} strokeWidth={1.8} /> {c.newAppointment}</Button>
       </div>
 
-      {flags > 0 && (
-        <div className="mt-4 rounded-xl bg-danger/10 p-3 font-medium text-danger">{flags} {ar.status.emergency}</div>
-      )}
+      <div role="status">
+        {flags > 0 && (isReception ? (
+          <div className="mt-4 flex items-start gap-3 rounded-xl border border-danger/30 bg-danger/5 p-5">
+            <TriangleAlert aria-hidden="true" size={24} strokeWidth={1.8} className="mt-0.5 shrink-0 text-danger" />
+            <div className="min-w-0">
+              <h2 className="font-display text-lg font-semibold text-danger">{c.receptionUrgentTitle}</h2>
+              <p className="mt-1 text-ink">{c.receptionUrgentAction}</p>
+            </div>
+          </div>
+        ) : (
+          <div className="mt-4 rounded-xl bg-danger/10 p-3 font-medium text-danger">{flags} {ar.status.emergency}</div>
+        ))}
+      </div>
 
       {creating && <NewAppointment clinicName={staff.clinic.name} onClose={() => { setCreating(false); void load(); }} />}
 
       <div className="mt-6 space-y-3">
         <ErrorText>{reissueError}</ErrorText>
         {rows.length === 0 && <Card className="text-center text-muted">{c.empty}</Card>}
-        {rows.map((r) => (
+        {displayedRows.map((r) => (
           <Card key={r.id} className="flex flex-wrap items-center gap-4">
-            <span className="w-16 font-display text-lg font-semibold text-deep" dir="ltr">
+            <span className="w-20 shrink-0 whitespace-nowrap font-display text-lg font-semibold text-deep" dir="ltr">
               {new Date(r.scheduled_at).toLocaleTimeString("ar", { hour: "2-digit", minute: "2-digit" })}
             </span>
-            <div className="flex-1">
-              <p className="font-semibold">{r.patient_name}</p>
+            <div className="min-w-24 flex-1">
+              <p className="break-words font-semibold">{r.patient_name}</p>
               <p className="text-sm text-muted">{new Date().getFullYear() - r.birth_year} سنة · {r.sex === "female" ? c.female : r.sex === "male" ? c.male : "—"}</p>
             </div>
-            <StatusBadge status={r.status} />
+            <StatusBadge status={r.status} label={isReception && r.status === "emergency" ? c.receptionUrgentBadge : undefined} />
             {["not_started", "in_progress"].includes(r.status) && (
               <Button variant="ghost" onClick={() => void reissue(r)}>
                 <RefreshCw size={18} strokeWidth={1.8} /> {c.reissue}
