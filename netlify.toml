@@ -12,3 +12,6 @@
   VITE_SUPABASE_URL = "https://wxsxlodddxaqgyxvyfjx.supabase.co"
   VITE_SUPABASE_ANON_KEY = "sb_publishable_3WAxukfFrix9NRhHPY7uyA_mflqVd-Y"
   VITE_PRIVACY_URL = "/privacy"
+
+[context.deploy-preview.environment]
+  VITE_PATIENT_SITE_ORIGIN = "https://tamheed-a63t.netlify.app"

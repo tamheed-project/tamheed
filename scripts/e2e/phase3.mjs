@@ -55,11 +55,13 @@ try {
   let r = await turn(a.token, "تعبان من أسبوع وعندي كحة خفيفة");
   const kinds = [];
   const fields = [];
+  const sysFields = [];
   let guard = 0;
   while (r.data.status === "in_progress" && r.data.question && guard++ < 20) {
     kinds.push(r.data.question.kind);
     fields.push(r.data.question.text);
     const q = r.data.question;
+    if (q.kind === "system") sysFields.push(q.text);
     if (guard === 2) {
       // انقطاع اتصال: الاستئناف يرجع نفس السؤال المفتوح
       const resume = await req("/functions/v1/patient-session", { body: { token: a.token, action: "verify", birth_year: 0 } });
@@ -68,7 +70,13 @@ try {
     r = await turn(a.token, q.options?.[0] ?? "لا");
   }
   check(r.data.status === "completed", `المقابلة تكتمل (${kinds.length} سؤالًا بعد الوصف)`, JSON.stringify(r.data).slice(0, 200));
-  check(kinds.length > 0 && kinds.every((k) => k === "fallback" || k === "mandatory"), `الأسئلة احتياطية ثم إلزامية فقط (${[...new Set(kinds)].join("، ")})`);
+  check(kinds.every((k) => ["system", "fallback", "mandatory"].includes(k)), `بلا ذكاء: نظام واحتياطية وإلزامية فقط (${[...new Set(kinds)].join("، ")})`);
+  check(kinds[0] === "system" && /الحين/.test(fields[0]), "بعد الوصف مباشرة: سؤال «لماذا الآن» الثابت");
+  check(!kinds.includes("recap"), "لا ملخص للتأكيد بلا ذكاء (لا حالة مبنية)");
+  // بنك الاحتياطي فيه سؤال concern، فلا يكرره النظام: يُسأل مرة واحدة أيًّا كان مصدره، وقبل الإلزامية.
+  const concernIdx = fields.map((f, i) => (/يقلقك|شاغل بالك/.test(f) ? i : -1)).filter((i) => i >= 0);
+  check(concernIdx.length === 1 && concernIdx[0] < kinds.indexOf("mandatory"), `سؤال «ما يقلقك» مرة واحدة وقبل الإلزامية (${concernIdx.length})`);
+  check(sysFields.length === 1, `بلا ذكاء: سؤال نظام واحد فقط، «لماذا الآن» (${sysFields.length})`);
   check(kinds.lastIndexOf("fallback") < kinds.indexOf("mandatory"), "الإلزامية بعد الاحتياطية");
   check(kinds.filter((k) => k === "mandatory").length === 4, "الأسئلة الإلزامية الأربعة كلها سُئلت");
   check(new Set(fields).size === fields.length, "لا سؤال مكرر");
@@ -79,11 +87,60 @@ try {
   let summary = null;
   for (let i = 0; i < 20 && !summary; i++) { summary = (await get(`/rest/v1/summaries?appointment_id=eq.${a.appointment_id}&select=*`))[0]; if (!summary) await sleep(500); }
   check(summary?.model === "template", `ملخص من القالب (${summary?.model})`);
+  check(summary?.content?.patient_concern === null, "إجابة «لا» على سؤال القلق لا تُكتب همًّا للمريض", JSON.stringify(summary?.content?.patient_concern));
+  check(Array.isArray(summary?.content?.not_covered), "الملخص فيه قائمة «لم يُسأل عنه» يحسبها الخادم");
   const ids = new Set(turns.map((t) => `t${t.seq}`));
   const sources = JSON.stringify(summary?.content ?? {}).match(/"t\d+"/g)?.map((s) => s.slice(1, -1)) ?? [];
   check(sources.length > 0 && sources.every((s) => ids.has(s)), "كل جملة في الملخص لها مصدر موجود");
   const appt = (await get(`/rest/v1/appointments?id=eq.${a.appointment_id}&select=status,completed_at`))[0];
   check(appt.status === "completed" && !!appt.completed_at, "حالة الموعد: مكتمل");
+
+  console.log("\nالختام الآمن مع حالة مبنية مسبقًا");
+  // صف case_states يُنشأ مع الموعد، فالبذر تحديث لا إدراج.
+  const seedState = async (apptId) => admin(`/rest/v1/case_states?appointment_id=eq.${apptId}`, {
+    method: "PATCH",
+    body: { completeness: 60, state: {
+      chief_complaint: { value: "ألم في البطن", sources: ["t1"] }, onset: { value: "من 3 أيام", sources: ["t1"] },
+      fields: [{ key: "note", label: "التقييم", value: "الصداع سببه الجيوب الأنفية", sources: ["t1"], status: "reported", origin: "system" }],
+      medications: null, allergies: { value: "لا توجد حساسية", sources: ["t1"] }, chronic_conditions: null, symptom_tags: [], unclear: [], plan: ["severity", "danger_signs_abdomen"],
+    } },
+  });
+  const isConcern = (question) => !!question && /يقلقك|شاغل بالك/.test(question.text);
+  const runToConcern = async (token, first) => {
+    let x = await turn(token, first);
+    let g = 0;
+    while (x.data.status === "in_progress" && x.data.question && !isConcern(x.data.question) && g++ < 20) x = await turn(token, x.data.question.options?.[0] ?? "لا");
+    return x;
+  };
+  const rc = await start();
+  await turn(rc.token, "بطني يوجعني من 3 أيام");
+  const seeded = await seedState(rc.appointment_id);
+  if (seeded.status >= 300) console.log("  seed:", seeded.status, JSON.stringify(seeded.data).slice(0, 300));
+  let rr = await runToConcern(rc.token, "زاد عن قبل");
+  const rq = rr.data.question;
+  check(isConcern(rq) && rq.ai === false && ["system", "fallback"].includes(rq.kind), "سؤال ختام ثابت للمريض", JSON.stringify(rq).slice(0, 150));
+  check(!JSON.stringify(rq ?? {}).includes("الجيوب الأنفية"), "استنتاج النموذج لا يظهر للمريض");
+  rr = await turn(rc.token, "الألم من أسبوع مش من 3 أيام");
+  const afterConcern = [];
+  let g2 = 0;
+  while (rr.data.status === "in_progress" && g2++ < 10) { afterConcern.push(rr.data.question.kind); rr = await turn(rc.token, rr.data.question.options?.[0] ?? "لا"); }
+  check(!afterConcern.includes("recap"), "لا يُعرض الملخص المولّد بعد الإضافة");
+  check(rr.data.status === "completed" && afterConcern.filter((k) => k === "mandatory").length === 4, "تبقى الأسئلة الإلزامية رغم استنتاج النموذج عن الحساسية");
+  let rsum = null;
+  for (let i = 0; i < 20 && !rsum; i++) { rsum = (await get(`/rest/v1/summaries?appointment_id=eq.${rc.appointment_id}&select=content`))[0]; if (!rsum) await sleep(500); }
+  const concernTurn = (await get(`/rest/v1/turns?appointment_id=eq.${rc.appointment_id}&field=eq.concern&select=seq`))[0];
+  check(rsum?.content?.patient_concern?.text.includes("من أسبوع") && rsum.content.patient_concern.sources.includes(`t${concernTurn?.seq}`),
+    "إضافة المريض في ملخص الطبيب بمصدرها");
+  // severity أُجيب في بنك الاحتياطي فيُعدّ مغطى؛ يبقى بند علامات الخطر وحده.
+  check(JSON.stringify(rsum?.content?.not_covered) === JSON.stringify(["علامات الخطر الخاصة بالشكوى"]),
+    "«لم يُسأل عنه» يعرض بند الخطة الذي لم يُسأل، لا ما أُجيب", JSON.stringify(rsum?.content?.not_covered));
+
+  const rf = await start();
+  await turn(rf.token, "بطني يوجعني من 3 أيام");
+  await seedState(rf.appointment_id);
+  await runToConcern(rf.token, "زاد عن قبل");
+  const rfr = await turn(rf.token, "صح بس نسيت اقول امس تقيأت دم");
+  check(rfr.data.status === "emergency", "علامة خطر في إضافة المريض عند الختام تعرض الطوارئ");
 
   console.log("\nعلامات الخطر بالقواعد");
   const rules = await get(`/rest/v1/red_flag_rules?clinic_id=eq.${clinicId}&select=id,label,groups`);

@@ -27,16 +27,21 @@ export interface JsonCallOptions<T> {
   schema: ZodType<T, ZodTypeDef, unknown>;
   /** فحص إضافي بعد المخطط؛ يرجع سبب الرفض أو null. */
   check?: (value: T) => string | null;
+  /** يطلب قراءة مستقلة من النموذج التالي عند رمز رفض محدد. */
+  review?: { problem: string; focus: string };
   temperature?: number;
 }
 
 /**
  * يجرب سلسلة النماذج بالترتيب. لكل نموذج: محاولة، وعند 429 انتظار قصير وإعادة،
- * وعند رفض المخطط/الفحص محاولة ثانية مع سبب الرفض. يرجع null إن فشل الكل.
+ * وعند رفض المخطط/الفحص محاولة ثانية مع سبب الرفض، إلا إذا طُلِبت قراءة مستقلة.
+ * يرجع null إن فشل الكل.
  */
 export async function callJson<T>(opts: JsonCallOptions<T>): Promise<{ value: T; model: string } | null> {
-  for (const model of textModels()) {
-    let messages = opts.messages;
+  let reviewFocus: ChatMessage | null = null;
+  for (const model of new Set(textModels())) {
+    const base = reviewFocus ? [...opts.messages, reviewFocus] : opts.messages;
+    let messages = base;
     for (let attempt = 0; attempt < 2; attempt++) {
       try {
         const r = await groqChatJson(model, messages, { temperature: opts.temperature });
@@ -52,7 +57,11 @@ export async function callJson<T>(opts: JsonCallOptions<T>): Promise<{ value: T;
           : opts.check?.(result.data) ?? null;
         if (result.success && !problem) return { value: result.data, model };
         logEvent("ai_rejected", { purpose: opts.purpose, model, attempt, problem: problem!.slice(0, 300) });
-        messages = [...opts.messages, { role: "assistant", content: r.text },
+        if (opts.review && problem === opts.review.problem) {
+          reviewFocus = { role: "user", content: opts.review.focus };
+          break;
+        }
+        messages = [...base, { role: "assistant", content: r.text },
           { role: "user", content: `Your previous output was rejected: ${problem}. Return corrected JSON only.` }];
       } catch (e) {
         const status = e instanceof ProviderError ? e.status : -1;

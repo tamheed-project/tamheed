@@ -4,6 +4,7 @@ import { Link, useOutletContext } from "react-router";
 import { StatusBadge } from "../../components/StatusBadge";
 import { Button, Card, ErrorText, Field } from "../../components/ui";
 import { ar } from "../../i18n/ar";
+import { patientLink } from "../../lib/patient-link";
 import { supabase } from "../../lib/supabase";
 import type { Appointment } from "../../lib/types";
 import type { ClinicContext } from "./ClinicLayout";
@@ -28,7 +29,7 @@ export function Today() {
     setReissueError(undefined);
     const { data, error } = await supabase.rpc("reissue_link", { p_appointment: r.id });
     if (error || typeof data !== "string") { setReissueError(c.reissueFailed); return; }
-    setReissued({ id: r.id, link: `${location.origin}/i/${data}` });
+    setReissued({ id: r.id, link: patientLink(data) });
   }
 
   const load = useCallback(async () => {
@@ -119,7 +120,7 @@ function NewAppointment({ clinicName, onClose }: { clinicName: string; onClose: 
     });
     setSaving(false);
     if (error || !data?.[0]) { setError("تعذّر إنشاء الموعد"); return; }
-    setLink(`${location.origin}/i/${data[0].token}`);
+    setLink(patientLink(data[0].token));
   }
 
   return (

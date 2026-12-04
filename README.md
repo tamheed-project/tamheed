@@ -58,6 +58,16 @@ npm run dev
 | `npm run prompt-lab` | تجربة تعليمات المقابلة في الطرفية مع Groq |
 | `npm run stt-eval` | تقييم دقة تفريغ الصوت على تسجيلاتك |
 
+### مقارنة Gemini بحالات وهمية
+
+ضع `GEMINI_API_KEY` في ملف محلي متجاهل من Git باسم `.env.gemini` في جذر المشروع. النموذج الافتراضي هو `gemini-3.1-flash-lite` ويمكن اختياريًا تحديده بـ `GEMINI_LAB_MODEL`. أنشئ مجلد `supabase/.temp` إن لم يوجد، واختر حالة من مجموعة الاختبار المدمجة باستخدام `--case-id`.
+
+```bash
+deno run --config supabase/functions/deno.json --node-modules-dir=none --allow-env --allow-read=. --allow-write=supabase/.temp --allow-net=generativelanguage.googleapis.com --env-file=.env.gemini scripts/prompt-lab/run.mjs --provider gemini --acceptance --case-id negation-headache-not-sudden --results supabase/.temp/gemini-comparison.jsonl
+```
+
+يدعم مسار Gemini الحالات الوهمية المدمجة بأجوبتها الثابتة فقط. تحفظ نتائجه باسم وبصمة منفصلين عن نتائج قبول Groq، وتبقى وظائف المرضى على المزوّد الحالي. استخدم `--dry-run` لفحص الاختيار والبصمة دون اتصال.
+
 ## هيكل المستودع
 
 ```text

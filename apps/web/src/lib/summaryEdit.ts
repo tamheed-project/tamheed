@@ -14,7 +14,8 @@ export type EditResult = { ok: true; summary: Summary } | { ok: false; reason: "
  * - كل سطر يبقى بمصادره، ويجب أن تكون كلها إجابات موجودة (القاعدة 9).
  */
 export function cleanEditedSummary(draft: Summary, original: Summary, validSources: Set<string>): EditResult {
-  const t = (l: SummaryLine): SummaryLine => ({ text: l.text.trim(), sources: l.sources });
+  // الحالة والمصدر (status/origin) تبقى مع السطر: التعديل يمس النص فقط.
+  const t = (l: SummaryLine): SummaryLine => ({ ...l, text: l.text.trim(), sources: l.sources });
   const single = (l: SummaryLine | null) => (l && l.text.trim() ? t(l) : null);
 
   const complaint = t(draft.chief_complaint);
@@ -24,7 +25,7 @@ export function cleanEditedSummary(draft: Summary, original: Summary, validSourc
   const redFlags = original.red_flags.map((o, i) => {
     const d = draft.red_flags[i];
     const text = d?.text.trim();
-    return { text: text || o.text, sources: o.sources };
+    return { ...o, text: text || o.text, sources: o.sources };
   });
 
   const summary: Summary = {
@@ -36,6 +37,7 @@ export function cleanEditedSummary(draft: Summary, original: Summary, validSourc
     red_flags: redFlags,
     unclear: draft.unclear.map(t).filter((l) => l.text),
     patient_concern: single(draft.patient_concern),
+    ...(original.not_covered ? { not_covered: original.not_covered } : {}),
   };
 
   const lines = [summary.chief_complaint, ...summary.history, summary.medications, summary.allergies,
