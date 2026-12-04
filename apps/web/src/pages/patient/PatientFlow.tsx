@@ -258,6 +258,7 @@ function Emergency({ message, phone }: { message: string; phone: string }) {
       <a href={`tel:${phone}`} className="inline-flex min-h-14 items-center gap-2 rounded-2xl bg-white px-8 text-xl font-bold text-danger">
         <Phone size={24} strokeWidth={1.8} /> {t.call} {phone}
       </a>
+      <p className="text-lg leading-relaxed">{t.emergencyReception}</p>
     </div>
   );
 }

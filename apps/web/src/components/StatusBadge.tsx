@@ -10,12 +10,12 @@ const styles: Record<InterviewStatus, { cls: string; Icon: typeof Clock }> = {
   abandoned: { cls: "bg-warning/10 text-warning", Icon: CircleSlash },
 };
 
-export function StatusBadge({ status }: { status: InterviewStatus }) {
+export function StatusBadge({ status, label = ar.status[status] }: { status: InterviewStatus; label?: string }) {
   const { cls, Icon } = styles[status];
   return (
     <span className={`inline-flex items-center gap-1 rounded-full px-3 py-1 text-sm font-medium ${cls}`}>
       <Icon size={16} strokeWidth={1.8} />
-      {ar.status[status]}
+      {label}
     </span>
   );
 }
