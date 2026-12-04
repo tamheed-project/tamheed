@@ -15,7 +15,7 @@ import { buildInterviewMessages } from "../_shared/prompts/interview-turn.ts";
 import { evaluateRedFlags, type RedFlagRule } from "../_shared/redflags.ts";
 import { type CaseState, emptyCaseState, TurnResult } from "../_shared/schemas.ts";
 import { generateSummary } from "../_shared/summary.ts";
-import { collectSources, interviewQuestionOptions, invalidSources, isScreeningField, normalizeFieldKey, validateNextQuestion, validateQuestion } from "../_shared/validators.ts";
+import { collectSources, interviewQuestionOptions, invalidSources, isScreeningField, nextQuestionFeedback, normalizeFieldKey, validateNextQuestion, validateQuestion } from "../_shared/validators.ts";
 
 declare const EdgeRuntime: { waitUntil(p: Promise<unknown>): void } | undefined;
 
@@ -141,8 +141,8 @@ serve(async (req) => {
         }
         if (!r.stop && !r.next_question) return "stop=false requires next_question";
         if (r.next_question) {
-          const v = validateNextQuestion(r.next_question, previous, mandatoryFields);
-          if (!v.ok) return `next_question rejected: ${v.reason}`;
+          const problem = nextQuestionFeedback(r.next_question, previous, mandatoryFields);
+          if (problem) return problem;
         }
         const plan = mergePlan(prevPlan, r.case_state.plan, mandatoryFields);
         const updated = coveredInterviewFields(r.case_state, answers, fieldsBySource);

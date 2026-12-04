@@ -1,6 +1,19 @@
 import { test } from "node:test";
 import assert from "node:assert/strict";
-import { collectSources, findBannedPhrase, invalidSources, isRepeat, validateNextQuestion, validateQuestion } from "../supabase/functions/_shared/validators.ts";
+import { collectSources, findBannedPhrase, invalidSources, isRepeat, nextQuestionFeedback, validateNextQuestion, validateQuestion } from "../supabase/functions/_shared/validators.ts";
+
+test("a rejected compound follow-up tells the model how to ask one contextual question", () => {
+  const previous = [{ question: "أين تحس بالوجع؟", field: "location" }];
+  const compound = { target_field: "character", text: "كيف تحس بالوجع؟ وهل يزيد مع المشي؟" };
+  assert.match(nextQuestionFeedback(compound, previous) ?? "", /one missing detail.*one question mark.*patient/s);
+  assert.equal(nextQuestionFeedback({ ...compound, text: "كيف توصف الوجع وقت المشي؟" }, previous), null);
+});
+
+test("a repeated field tells the model to select a different unresolved detail", () => {
+  const previous = [{ question: "أين تحس بالوجع؟", field: "location" }];
+  const repeated = { target_field: "location", text: "وين مكان الوجع بالضبط؟" };
+  assert.match(nextQuestionFeedback(repeated, previous) ?? "", /different.*unanswered/i);
+});
 
 test("rejects diagnosis, advice and reassurance", () => {
   assert.equal(findBannedPhrase("قد يكون لديك التهاب، متى بدأ؟"), "قد يكون لديك");

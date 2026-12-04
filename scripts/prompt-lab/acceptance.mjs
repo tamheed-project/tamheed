@@ -60,11 +60,12 @@ async function sourceFiles(path) {
   return files.flat();
 }
 
-export async function acceptanceSignature(models) {
+export async function acceptanceSignature(models, provider = "groq") {
   const shared = fileURLToPath(new URL("../../supabase/functions/_shared/", import.meta.url));
   const edge = fileURLToPath(new URL("../../supabase/functions/interview-turn/index.ts", import.meta.url));
   const files = [casesPath, join(dir, "acceptance.mjs"), join(dir, "run.mjs"), edge, ...(await sourceFiles(shared)).sort()];
-  const hash = createHash("sha256").update(JSON.stringify(models));
+  if (provider === "gemini") files.push(join(dir, "gemini.mjs"));
+  const hash = createHash("sha256").update(JSON.stringify({ provider, models }));
   for (const file of files) hash.update(await readFile(file));
   return hash.digest("hex").slice(0, 16);
 }

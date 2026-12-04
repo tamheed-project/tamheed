@@ -1,5 +1,6 @@
-// بلا استيرادات: يستورده Node أيضًا (scripts/prompt-lab).
-export const INTERVIEW_PROMPT_VERSION = "12";
+import { intakeReferenceLines } from "../intake-references.ts";
+
+export const INTERVIEW_PROMPT_VERSION = "14";
 
 export interface PromptTurn {
   id: string; // t1, t2...
@@ -67,11 +68,13 @@ System turns (asked by the system with fixed text, never by you):
 Rules for the next question:
 - Ask about the MOST important missing information for THIS complaint, the way a careful general practitioner takes a history (onset, location, character, severity, course, associated symptoms, relevant negatives, impact, what was tried).
 - Make the next question follow from what the patient actually said. After any necessary safety screening, prefer a relevant gap raised in the last answer over a generic checklist item. Use a short time or activity cue the patient gave when it helps recall. For example, when the patient says the pain comes back on the stairs, ask what changes while climbing or how long it lasts afterwards, according to what remains unknown.
+- When supplied, use the local reference topics to pick a relevant unanswered field and create an original question grounded in the patient's words. Choose only a topic that fits those answers. A reference topic is optional and is never evidence about the patient. Do not display the reference, infer a finding from it, or change safety screening because of it.
 - Ask one open question about ordinary details. For general associated symptoms, ask what else they noticed at that time without suggesting symptom names. If apparently conflicting answers refer to different episodes or time frames, keep both before considering a clarification.
 - If the patient describes distinct patterns, facts about one pattern do not answer questions about the other. Use the patient's words to identify which pattern a question refers to. After safety screening, plan each pattern's important remaining gaps separately, such as its typical duration, frequency, circumstances, and associated details. Include overall onset, change over time, daily impact, or what the patient has tried when important and still missing. Avoid repeating information given in any answer.
 - For planned fields that begin with first_pattern_ or second_pattern_, mention the corresponding sensation in the question. Only use a source that actually describes that pattern to fill such a field. An answer giving the time since the problem started does not resolve the duration of an individual episode.
 - When a new answer establishes how long an ongoing problem has lasted, use that time as a recall cue for a useful missing detail. For instance, "خلال الأسبوعين اللي ذكرتها، إيش جرّبت للمشكلة، لو جرّبت شيء؟". Do not suggest any treatment or assume the patient tried one.
 - One question only, simple everyday Arabic close to Yemeni speech, max 20 words, no medical jargon, no names. Address the patient in the grammatical gender given.
+- End the question with exactly one Arabic question mark. Keep only the words the patient should see in next_question.text. If two unrelated details are missing, ask the more useful one now and keep the other in the plan. Example for character after location was answered: "كيف توصف وجع الراس فوق العينين؟"
 - "target_field": one specific snake_case key for what this question asks (e.g. severity, location, course, relieving). For a single associated symptom use associated_<symptom> (associated_fever, associated_vomiting).
 - Each field is asked AT MOST ONCE. The list "Fields already asked" is final: never target one of them again and never rephrase their question, even if the answer was "don't know" (ما اعرف / مدري) or vague. The system rejects repeats.
 - Use options [] for ordinary questions. Only danger-sign screening and pregnancy can use short answer options. Free text is always available.
@@ -103,6 +106,7 @@ export function buildInterviewMessages(input: InterviewPromptInput) {
     .join("\n\n");
   const asked = [...new Set(input.turns.map((t) => t.field).filter((f): f is string => !!f))];
   const latest = input.turns.findLast((turn) => turn.answer !== null && turn.answer.trim());
+  const referenceLines = intakeReferenceLines(input.turns, input.signals?.covered ?? [], input.mandatoryFields);
   const user = [
     `Patient: age ${input.age ?? "unknown"}, sex ${input.sex ?? "unknown"}.`,
     input.clinicNotes ? `Doctor's notes for the assistant: ${input.clinicNotes}` : "",
@@ -119,6 +123,7 @@ export function buildInterviewMessages(input: InterviewPromptInput) {
       ].join("\n")
       : "",
     latest ? `Latest answered turn: ${latest.id}${latest.field ? ` [${latest.field}]` : ""}. Extract new facts from it before selecting the next question.` : "",
+    referenceLines.length ? ["Local intake reference topics (question planning only):", ...referenceLines].join("\n") : "",
     `Current case_state JSON:\n${JSON.stringify(input.caseState)}`,
     `Turns so far:\n${turns}`,
     "Return the JSON now.",

@@ -14,7 +14,7 @@ import { fileURLToPath } from "node:url";
 import { z } from "npm:zod@3";
 import { buildInterviewMessages, INTERVIEW_PROMPT_VERSION } from "../../supabase/functions/_shared/prompts/interview-turn.ts";
 import { buildSummaryMessages } from "../../supabase/functions/_shared/prompts/summary.ts";
-import { collectSources, interviewQuestionOptions, invalidSources, isScreeningField, normalizeFieldKey, validateNextQuestion } from "../../supabase/functions/_shared/validators.ts";
+import { collectSources, interviewQuestionOptions, invalidSources, isScreeningField, nextQuestionFeedback, normalizeFieldKey, validateNextQuestion } from "../../supabase/functions/_shared/validators.ts";
 import {
   checkPlan, clarifySecondPattern, CONCERN_OPTIONS, CONCERN_QUESTION, contextualRecallQuestion, mergePlan, remainingPlan, SYSTEM_FIELDS,
   COURSE_CLARIFICATION_FIELD, COURSE_CLARIFICATION_QUESTION, DANGER_DETAILS_QUESTION, needsDangerDetails, PATTERN_CLARIFICATION_FIELD, patternDetails, selectPatternDetail, trailingDontKnow,
@@ -25,6 +25,7 @@ import {
 import { normalizeArabic } from "../../supabase/functions/_shared/arabic.ts";
 import { TurnResult } from "../../supabase/functions/_shared/schemas.ts";
 import { preserveAnsweredMandatoryFields } from "../../supabase/functions/_shared/summary.ts";
+import { requestGemini, readGeminiResponse } from "./gemini.mjs";
 import {
   acceptanceCases, acceptanceProgress, acceptanceResult, acceptanceSignature, fallbackSummary, previousResults, ruleAlerts,
   saveAcceptanceResult, validatedSummary,
@@ -42,8 +43,18 @@ const outFile = arg("--out");
 const caseId = arg("--case-id");
 const take = arg("--take") === null ? Infinity : Number(arg("--take"));
 const resultsFile = arg("--results");
-const key = process.env.GROQ_API_KEY;
-const models = [...new Set((process.env.AI_TEXT_MODELS ?? "openai/gpt-oss-120b,qwen/qwen3.8-27b").split(",").map((name) => name.trim()).filter(Boolean))];
+const provider = args.includes("--provider") ? arg("--provider") : "groq";
+if (!["groq", "gemini"].includes(provider)) throw new Error("--provider must be groq or gemini");
+const gemini = provider === "gemini";
+if (gemini && (!accepting || only !== null || args.includes("--case"))) {
+  throw new Error("Gemini only supports the built-in synthetic --acceptance cases. Select a case with --case-id.");
+}
+const keyName = gemini ? "GEMINI_API_KEY" : "GROQ_API_KEY";
+const key = process.env[keyName]?.trim();
+const models = gemini
+  ? [process.env.GEMINI_LAB_MODEL?.trim() || "gemini-3.1-flash-lite"]
+  : [...new Set((process.env.AI_TEXT_MODELS ?? "openai/gpt-oss-120b,qwen/qwen3.8-27b").split(",").map((name) => name.trim()).filter(Boolean))];
+if (gemini && !/^gemini-[a-z0-9][a-z0-9.-]*$/.test(models[0])) throw new Error("Invalid GEMINI_LAB_MODEL");
 const [model, reviewModel] = models;
 const patientModel = process.env.LAB_PATIENT_MODEL ?? "openai/gpt-oss-20b";
 const MANDATORY = ["medications", "allergies", "chronic_conditions", "substances"];
@@ -54,7 +65,7 @@ const FixedAnswers = z.record(z.string().regex(/^[a-z][a-z0-9_]*$/), z.string().
 if (!(take === Infinity || (Number.isSafeInteger(take) && take > 0))) throw new Error("--take must be a positive integer");
 if (rulesOnly && !accepting) throw new Error("--rules-only requires --acceptance");
 if (accepting && !dry && !resultsFile) throw new Error("--acceptance requires --results <path>");
-if (!dry && !rulesOnly && !key) { console.error("GROQ_API_KEY missing (or use --dry-run)"); process.exit(1); }
+if (!dry && !rulesOnly && !key) { console.error(`${keyName} missing (or use --dry-run)`); process.exit(1); }
 
 const sleep = (ms) => new Promise((r) => setTimeout(r, ms));
 let report = [];
@@ -63,17 +74,17 @@ const log = (line = "") => { console.log(line); report.push(line); };
 const limitedUntil = new Map();
 class LabQuotaError extends Error {
   constructor(model, seconds) {
-    super(`Groq rate limit for ${model}: retry after ${seconds} seconds`);
+    super(`${gemini ? "Gemini" : "Groq"} rate limit for ${model}: retry after ${seconds} seconds`);
     this.seconds = seconds;
   }
 }
 
 /** طلب Groq مع انتظار عند 429 حسب retry-after (حد الخطة المجانية 8K رمز/دقيقة). */
-async function groq(m, messages, json) {
+async function labChat(m, messages, json) {
   const paused = Math.ceil(((limitedUntil.get(m) ?? 0) - Date.now()) / 1000);
   if (paused > 0) throw new LabQuotaError(m, paused);
   for (let attempt = 0; attempt < 6; attempt++) {
-    const res = await fetch("https://api.groq.com/openai/v1/chat/completions", {
+    const res = gemini ? await requestGemini(key, m, messages, json) : await fetch("https://api.groq.com/openai/v1/chat/completions", {
       method: "POST",
       headers: { Authorization: `Bearer ${key}`, "Content-Type": "application/json" },
       body: JSON.stringify({ model: m, messages, temperature: 0.2, ...(json ? { response_format: { type: "json_object" } } : {}) }),
@@ -89,7 +100,8 @@ async function groq(m, messages, json) {
       await sleep((wait + 1) * 1000);
       continue;
     }
-    if (!res.ok) throw new Error(`HTTP ${res.status} ${await res.text()}`);
+    if (!res.ok) throw new Error(`${provider} HTTP ${res.status}`);
+    if (gemini) return await readGeminiResponse(res);
     const data = await res.json();
     return { text: data.choices[0].message.content ?? "", tokens: data.usage?.total_tokens ?? 0 };
   }
@@ -107,7 +119,7 @@ async function patientAnswer(c, question, options, field) {
     return { answer, tokens: 0 };
   }
   const cued = (c.cued_facts ?? []).map((f) => f.fact).join(". ");
-  const r = await groq(patientModel, [
+  const r = await labChat(patientModel, [
     { role: "system", content: PATIENT_SYSTEM },
     { role: "user", content: `الحقائق: ${c.facts}${cued ? `\n\nالحقائق المنسية: ${cued}` : ""}\n\nالسؤال: ${question}${options.length ? `\nالخيارات: ${options.join(" | ")}` : ""}\n\nالإجابة:` },
   ], false);
@@ -137,7 +149,7 @@ async function assessSummary(c, state, turns, alerts, outcome) {
     let messages = base;
     for (let attempt = 0; attempt < 2; attempt++) {
       let response;
-      try { response = await groq(currentModel, messages, true); }
+      try { response = await labChat(currentModel, messages, true); }
       catch (error) {
         if (!(error instanceof LabQuotaError)) throw error;
         log(error.message);
@@ -175,7 +187,7 @@ async function interviewTurn(c, state, turns) {
     let messages = modelBase;
     for (let attempt = 0; attempt < 2; attempt++) {
       let r;
-      try { r = await groq(currentModel, messages, true); }
+      try { r = await labChat(currentModel, messages, true); }
       catch (error) {
         if (!(error instanceof LabQuotaError)) throw error;
         limitedModels++;
@@ -199,8 +211,7 @@ async function interviewTurn(c, state, turns) {
           (needsCourseReview && !hasReportedCourse(out.case_state, latest.id))) problem = COURSE_EVIDENCE_CONFLICT;
         else if (!out.stop && !out.next_question) problem = "stop=false requires next_question";
         else if (out.next_question) {
-          const v = validateNextQuestion(out.next_question, previous, RESERVED);
-          if (!v.ok) problem = `next_question rejected: ${v.reason}${v.detail ? ` (${v.detail})` : ""}`;
+          problem = nextQuestionFeedback(out.next_question, previous, RESERVED);
         }
         if (!problem) {
           const covered = new Set([...signals.covered, ...coveredInterviewFields(out.case_state, answers, fieldsBySource)]);
@@ -245,7 +256,7 @@ let corpusSize;
 if (accepting) {
   const collection = await acceptanceCases();
   corpusSize = collection.length;
-  signature = await acceptanceSignature(models);
+  signature = await acceptanceSignature(models, provider);
   const done = dry ? new Set() : await previousResults(resultsFile, signature, retryFailed);
   if (caseId && !collection.some((c) => c.id === caseId)) throw new Error(`unknown case id: ${caseId}`);
   cases = collection.filter((c) => {
@@ -258,8 +269,9 @@ if (accepting) {
   cases = await Promise.all(files.map(async (file) => JSON.parse(await readFile(join(dir, file), "utf8"))));
 }
 log(`# نتائج prompt-lab`);
+if (gemini) log("تجربة مقارنة على حالات وهمية مع Gemini.");
 log();
-log(`- التعليمات: الإصدار ${INTERVIEW_PROMPT_VERSION} · النموذج: \`${model}\` · المريض المحاكى: \`${patientModel}\``);
+log(`- التعليمات: الإصدار ${INTERVIEW_PROMPT_VERSION} · النموذج: \`${model}\` · المريض المحاكى: ${gemini ? "إجابات ثابتة" : `\`${patientModel}\``}`);
 if (reviewModel) log(`- نموذج مراجعة حالة العرض: \`${reviewModel}\``);
 log(`- التاريخ: ${new Date().toISOString().slice(0, 10)} · بيانات وهمية فقط`);
 const totals = [];
@@ -271,6 +283,7 @@ for (const c of cases) {
   log(`## ${c.title}`);
   log();
   log(`المريض: ${c.sex === "female" ? "أنثى" : "ذكر"}، ${c.age} سنة · المتوقع: ${c.expect ?? "—"}`);
+  if (gemini && !c.fixed_answers) throw new Error(`Gemini requires fixed synthetic answers for ${c.id}`);
   if (c.fixed_answers) log("- إجابات ثابتة حسب الحقل المطلوب.");
   log();
   const turns = [{ id: "t1", question: "احكِ لنا بكلامك: ما الذي تشكو منه، ومتى بدأ؟", answer: c.description, field: "chief_complaint" }];
@@ -467,6 +480,6 @@ if (outFile && !dry) {
 if (accepting && !dry) {
   const progress = await acceptanceProgress(resultsFile, signature);
   const ready = progress.passed === corpusSize && progress.simpleStop && progress.complexStop;
-  log(`Acceptance progress: ${progress.recorded}/${corpusSize} recorded; ${progress.passed} passed; simple stop ${progress.simpleStop}; complex stop ${progress.complexStop}; automated checks passed ${ready}; transcript review pending`);
+  log(`${gemini ? "Gemini comparison" : "Acceptance"} progress: ${progress.recorded}/${corpusSize} recorded; ${progress.passed} passed; simple stop ${progress.simpleStop}; complex stop ${progress.complexStop}; automated checks passed ${ready}; transcript review pending`);
 }
 if (acceptanceFailures) process.exitCode = 1;

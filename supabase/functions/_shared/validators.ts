@@ -76,6 +76,25 @@ export function validateNextQuestion(
   return { ok: true };
 }
 
+export function nextQuestionFeedback(
+  question: Parameters<typeof validateNextQuestion>[0],
+  previous: Parameters<typeof validateNextQuestion>[1],
+  reserved: string[] = [],
+): string | null {
+  const result = validateNextQuestion(question, previous, reserved);
+  if (result.ok) return null;
+  const guidance: Record<typeof result.reason, string> = {
+    empty: "Write one complete question in everyday Arabic.",
+    too_long: "Shorten the question to one sentence with at most 20 words.",
+    banned_phrase: "Rewrite as a neutral question about what the patient noticed. Omit diagnosis, advice and reassurance.",
+    repeat: "Select a different unanswered detail from the plan. Do not rephrase the previous question.",
+    repeat_field: "Select a different unanswered field. The text and target_field must ask for the same detail.",
+    multiple_questions: "Ask about one missing detail. Put one question mark at the end. Use a short cue from the patient's own description if relevant, and omit every other question.",
+    forced_choice: "Ask an open question about the same missing detail without suggesting answers.",
+  };
+  return `next_question rejected: ${result.reason}. ${guidance[result.reason]}`;
+}
+
 /** خيارات «أخرى/نص حر» زائدة لأن الكتابة الحرة متاحة دائمًا في الواجهة. */
 const FILLER_OPTIONS = new Set(["اخري", "اخر", "غير ذلك", "شي ثاني", "شيء ثاني", "نص حر", "other", "اكتب", "اكتب المده"].map(normalizeArabic));
 

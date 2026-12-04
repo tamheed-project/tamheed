@@ -47,6 +47,24 @@ test("gives the model the latest answer and distinguishes already documented fac
   assert.match(user.content, /أمس خليت مشواري/);
 });
 
+test("retrieves only relevant reference gaps and updates them from later patient answers", () => {
+  const input = {
+    age: 29, sex: null, caseState: {}, mandatoryFields: [],
+    turns: [{ id: "t1", question: "ما شكواك؟", field: "chief_complaint", answer: "راسي يوجعني، ما عندي دوخة" }],
+    signals: { questionsAsked: 0, trailingDontKnow: 0, plan: [], remaining: [], covered: ["severity", "duration"] },
+  };
+  const referenceLines = (value) => buildInterviewMessages(value)[1].content.split("\n").filter((line) => line.startsWith("- NICE "));
+  assert.deepEqual(referenceLines(input).map((line) => line.match(/NICE (\w+)/)[1]), ["CG150"]);
+  assert.match(referenceLines(input)[0], /t1.*frequency/);
+  assert.doesNotMatch(referenceLines(input)[0], /severity|duration/);
+  input.turns.push({ id: "t2", question: "إيش لاحظت بعده؟", field: "associated_symptoms", answer: "والآن أدوخ لما ألتفت" });
+  assert.match(referenceLines(input)[0], /NG127.*t2.*triggers/);
+  input.turns.push({ id: "t3", question: "وضح لي أكثر", field: "clarification", answer: "أقصد ما عندي دوار" });
+  assert.deepEqual(referenceLines(input).map((line) => line.match(/NICE (\w+)/)[1]), ["CG150"]);
+  assert.deepEqual(referenceLines({ ...input, turns: [{ ...input.turns[0], answer: "أمي تشكي من صداع" }] }), []);
+  assert.deepEqual(referenceLines({ ...input, turns: [{ ...input.turns[0], answer: "ركبتي توجعني" }] }), []);
+});
+
 test("only sourced patient-described facts remove an unasked detail from the plan", () => {
   const answers = new Map([
     ["t1", "ركبتي اليمين توجعني من أسبوع"],
