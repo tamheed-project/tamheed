@@ -70,8 +70,3 @@ scripts/prompt-lab/       مختبر تعليمات المقابلة (المرح
 tests/                    اختبارات Node للمنطق المشترك
 docs/                     الخطة، المعمارية، تصميم الذكاء، الهوية، الخصوصية، القرارات
 ```
-
-## روابط
-
-- مقترح المشروع الكامل: <https://claude.ai/artifact/2BWRuvMrb8trCXNizVGjpw>
-- الهوية والشاشات (لوحة التصميم): <https://claude.ai/artifact/VHPfQ4nkxQBAJ9G6CjVDMm>

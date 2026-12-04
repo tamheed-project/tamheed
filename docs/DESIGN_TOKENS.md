@@ -1,6 +1,6 @@
 # الهوية البصرية
 
-المرجع المرئي: لوحة التصميم <https://claude.ai/artifact/VHPfQ4nkxQBAJ9G6CjVDMm>. القيم هنا هي نفسها في `apps/web/src/styles.css`.
+القيم هنا هي نفسها في `apps/web/src/styles.css`.
 
 ## الشعار
 
