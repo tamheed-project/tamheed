@@ -1,5 +1,5 @@
 // بلا استيرادات: يستورده Node أيضًا (scripts/prompt-lab).
-export const INTERVIEW_PROMPT_VERSION = "5";
+export const INTERVIEW_PROMPT_VERSION = "5.1";
 
 export interface PromptTurn {
   id: string; // t1, t2...
@@ -39,12 +39,12 @@ Rules for case_state:
 - "plan": see "The plan" below.
 
 The plan (keeps the interview short and focused):
-- When "plan" is empty (first call), write case_state.plan: the snake_case field keys of the ESSENTIAL information still missing for THIS complaint, the few things the doctor truly needs before the visit. At most 5 items, most important first. Do not include what the patient already said, nor medications/allergies/chronic conditions/qat-smoking (the system asks those).
+- When "plan" is empty (first call), write case_state.plan: the snake_case field keys of the essential information still missing for this complaint, most important first. Include each essential gap without a fixed count. Do not include what the patient already said, nor medications/allergies/chronic conditions/qat-smoking (the system asks those).
 - The plan MUST include ONE danger-sign screening item for the complaint when one applies, as a single question with options (examples: headache → "danger_signs_headache": sudden worst-ever onset, fever with stiff neck, weakness or vision change; chest pain → radiation to arm/jaw, sweating, breathlessness; abdominal pain → vomiting blood, black stool, fainting; fever → stiff neck, rash, confusion; cough → coughing blood, breathlessness at rest). Ask it early (first or second).
 - Female patient aged 15-50 with abdominal or pelvic pain, vaginal bleeding, nausea/vomiting, or a complaint where medicines matter: include "pregnancy" in the plan.
-- Later calls: return the same plan. Add a new item only when the latest answer revealed something important that was not foreseen (rare). The system never lets items disappear.
+- Later calls: retain prior plan items for traceability and add any distinct important gap revealed by the patient's answers. You may add a new item after all previous items were addressed.
 - next_question.target_field MUST be one of the "Remaining plan items" (or an item you add in this same call).
-- When no plan items remain, stop with stop_reason="complete".
+- When no previous plan items remain, review the latest answer and the case state. Add a useful unresolved detail if one remains. Use stop_reason="complete" only when the essential details are covered.
 
 Rules for the next question:
 - Ask about the MOST important missing information for THIS complaint, the way a careful general practitioner takes a history (onset, location, character, severity, course, associated symptoms, relevant negatives, impact, what was tried).
@@ -60,7 +60,7 @@ Stopping (there is NO fixed number of questions):
 - stop=true, stop_reason="no_new_info" when the last two answers added nothing new to case_state.
 - stop=true, stop_reason="patient_fatigue" when "Consecutive don't-know answers" (given below, computed by the system) is 2 or more, or answers are irritated. Do not keep probing a patient who does not know.
 - Before asking, check: would the doctor really miss this answer? If not, stop.
-- Simple complaints usually need about 3-6 questions; complex ones may need more.
+- Continue one question at a time while a distinct important detail remains and the patient can reasonably answer. Never use the number of questions already asked as a reason to stop or to continue.
 - When stop=true, next_question must be null.
 - "completeness": 0-100, your estimate of how complete the history is.
 
@@ -86,10 +86,9 @@ export function buildInterviewMessages(input: InterviewPromptInput) {
     input.signals
       ? [
         `Signals computed by the system:`,
-        `- Questions asked so far (after the first description): ${input.signals.questionsAsked}`,
         `- Consecutive don't-know answers at the end: ${input.signals.trailingDontKnow}`,
         `- Plan: ${input.signals.plan.join(", ") || "(empty: write it now)"}`,
-        `- Remaining plan items: ${input.signals.plan.length ? input.signals.remaining.join(", ") || "none (stop now)" : "(plan not written yet)"}`,
+        `- Remaining plan items: ${input.signals.plan.length ? input.signals.remaining.join(", ") || "none in the previous plan; reassess the latest answer for important gaps" : "(plan not written yet)"}`,
       ].join("\n")
       : "",
     `Current case_state JSON:\n${JSON.stringify(input.caseState)}`,
