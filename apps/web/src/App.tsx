@@ -3,6 +3,7 @@ import { ChangePassword } from "./pages/clinic/ChangePassword";
 import { ClinicLayout } from "./pages/clinic/ClinicLayout";
 import { Login } from "./pages/clinic/Login";
 import { Settings } from "./pages/clinic/Settings";
+import { EnginePreview } from "./pages/clinic/EnginePreview";
 import { Setup } from "./pages/clinic/Setup";
 import { SummaryPage } from "./pages/clinic/SummaryPage";
 import { Today } from "./pages/clinic/Today";
@@ -21,6 +22,7 @@ export function App() {
           <Route index element={<Today />} />
           <Route path="a/:id" element={<SummaryPage />} />
           <Route path="settings" element={<Settings />} />
+          <Route path="engine-preview" element={<EnginePreview />} />
           <Route path="password" element={<ChangePassword />} />
         </Route>
         <Route path="*" element={<Navigate to="/clinic" replace />} />

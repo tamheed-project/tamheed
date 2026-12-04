@@ -37,7 +37,7 @@ jobs:
       - name: Interview Edge smoke test
         run: deno run --config supabase/functions/deno.json --node-modules-dir=none --allow-env --allow-read=. scripts/e2e/phase4-mock.mjs
       - name: Interview acceptance and summary checks
-        run: deno test --config supabase/functions/deno.json --node-modules-dir=none --no-check --allow-env --allow-read=. scripts/prompt-lab/acceptance.test.mjs scripts/prompt-lab/gemini.test.mjs scripts/e2e/summary-mandatory.test.mjs
+        run: deno test --config supabase/functions/deno.json --node-modules-dir=none --no-check --allow-env --allow-read=. scripts/prompt-lab/acceptance.test.mjs scripts/prompt-lab/gemini.test.mjs scripts/e2e/summary-mandatory.test.mjs scripts/e2e/interview-preview.test.mjs
 
   # اختبار RLS: يطبّق الترحيلات على قاعدة محلية ثم يشغّل supabase/tests/*.sql (pgTAP)
   database:

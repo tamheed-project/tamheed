@@ -1,4 +1,4 @@
-import { CalendarClock, KeyRound, LogOut, SlidersHorizontal } from "lucide-react";
+import { CalendarClock, FlaskConical, KeyRound, LogOut, SlidersHorizontal } from "lucide-react";
 import { Navigate, NavLink, Outlet, useLocation } from "react-router";
 import { Logo, LogoMark } from "../../components/Logo";
 import { ar } from "../../i18n/ar";
@@ -12,7 +12,7 @@ export function ClinicLayout() {
   const { session, staff, loading } = useStaff();
   const { pathname } = useLocation();
   if (loading) return <div className="flex min-h-dvh items-center justify-center"><LogoMark size={56} className="animate-pulse" /></div>;
-  if (!session) return <Navigate to="/clinic/login" replace />;
+  if (!session) return <Navigate to="/clinic/login" replace state={{ returnToEnginePreview: pathname === "/clinic/engine-preview" }} />;
   if (!staff) return <Navigate to="/clinic/setup" replace />;
   // كلمة مرور مؤقتة من الطبيب: تُغيَّر قبل أي شيء آخر.
   if (mustChangePassword(session.user.user_metadata) && pathname !== "/clinic/password") {
@@ -31,6 +31,9 @@ export function ClinicLayout() {
           <NavLink to="/clinic" end className={link}><CalendarClock size={20} strokeWidth={1.8} /> {ar.clinic.today}</NavLink>
           {staff.role === "doctor" && (
             <NavLink to="/clinic/settings" className={link}><SlidersHorizontal size={20} strokeWidth={1.8} /> {ar.clinic.settings}</NavLink>
+          )}
+          {staff.role === "doctor" && (
+            <NavLink to="/clinic/engine-preview" className={link}><FlaskConical size={20} strokeWidth={1.8} /> {ar.enginePreview.title}</NavLink>
           )}
           <NavLink to="/clinic/password" className={link}><KeyRound size={20} strokeWidth={1.8} /> {ar.password.link}</NavLink>
         </nav>

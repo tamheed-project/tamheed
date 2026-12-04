@@ -4,13 +4,13 @@ import { allowOriginFor, parseAllowedOrigins } from "./cors.ts";
 // "http://localhost:5173,http://localhost:5174" أو رابط الواجهة المنشورة.
 const allowedOrigins = parseAllowedOrigins(Deno.env.get("ALLOWED_ORIGIN"));
 
-function corsHeadersFor(origin: string | null): Record<string, string> {
+function corsHeadersFor(origin: string | null, extraOrigins: readonly string[] = []): Record<string, string> {
   const h: Record<string, string> = {
     "Access-Control-Allow-Headers": "authorization, x-client-info, apikey, content-type",
     "Access-Control-Allow-Methods": "POST, OPTIONS",
     "Vary": "Origin",
   };
-  const allow = allowOriginFor(origin, allowedOrigins);
+  const allow = allowOriginFor(origin, [...allowedOrigins, ...extraOrigins]);
   if (allow) h["Access-Control-Allow-Origin"] = allow;
   return h;
 }
@@ -19,9 +19,9 @@ function corsHeadersFor(origin: string | null): Record<string, string> {
  * Deno.serve مع CORS لكل طلب حسب أصله، والرد على OPTIONS، وتحويل أي خطأ غير متوقع
  * إلى رسالة عامة (لا يصل نص الخطأ للعميل، ولا يُسجَّل نص المريض).
  */
-export function serve(handler: (req: Request) => Response | Promise<Response>): void {
+export function serve(handler: (req: Request) => Response | Promise<Response>, extraOrigins: readonly string[] = []): void {
   Deno.serve(async (req) => {
-    const cors = corsHeadersFor(req.headers.get("origin"));
+    const cors = corsHeadersFor(req.headers.get("origin"), extraOrigins);
     if (req.method === "OPTIONS") return new Response("ok", { headers: cors });
     let res: Response;
     try {
